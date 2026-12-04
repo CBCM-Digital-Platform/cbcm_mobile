@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../domain/curriculum.dart';
 import '../domain/curriculum_repository.dart';
-import 'curriculum_seed_data.dart';
 
 class DioCurriculumRepository implements CurriculumRepository {
   DioCurriculumRepository(this._dio);
@@ -25,6 +25,8 @@ class DioCurriculumRepository implements CurriculumRepository {
 
   @override
   Future<CurriculumProgress> getCurriculumProgress(String menteeId) async {
+    String assignmentCycleName = '';
+    String assignmentThematicName = '';
     try {
       // 1. Fetch modules assigned to the authenticated mentee
       List<Map<String, dynamic>> moduleItems = [];
@@ -45,13 +47,64 @@ class DioCurriculumRepository implements CurriculumRepository {
         }
       }
 
+      // Fetch mentee's active assignment for cycle and thematic area
+      final mId = int.tryParse(menteeId);
+      if (mId != null && mId > 0) {
+        try {
+          final aRes = await _dio.get('/assignments/mentees/$mId/assignments');
+          final aList = _extractList(aRes.data);
+          for (final a in aList) {
+            final cycleMap = a['cycle'] is Map
+                ? a['cycle'] as Map
+                : (a['mentorship_cycle'] is Map ? a['mentorship_cycle'] as Map : null);
+            final cName = (cycleMap?['name'] ??
+                    cycleMap?['title'] ??
+                    a['cycle_name'] ??
+                    a['cycleName'])
+                ?.toString()
+                .trim();
+            final cycleIdNum = (cycleMap?['id'] ?? a['cycle_id'] ?? a['cycleId']) as num?;
+            if (cName != null && cName.isNotEmpty && assignmentCycleName.isEmpty) {
+              assignmentCycleName = cName;
+            } else if (assignmentCycleName.isEmpty && cycleIdNum != null) {
+              try {
+                final cRes = await _dio.get(ApiEndpoints.cycleDetails(cycleIdNum.toInt()));
+                final cRaw = cRes.data;
+                final cData = cRaw is Map && cRaw['data'] != null ? cRaw['data'] : cRaw;
+                if (cData is Map) {
+                  final fetchedName = (cData['name'] ?? cData['title'] ?? cData['cycle_name'])?.toString().trim();
+                  if (fetchedName != null && fetchedName.isNotEmpty) {
+                    assignmentCycleName = fetchedName;
+                  }
+                }
+              } catch (_) {}
+            }
+
+            final tMap = a['thematic_area'] is Map
+                ? a['thematic_area'] as Map
+                : (a['thematicArea'] is Map ? a['thematicArea'] as Map : null);
+            final tName = (tMap?['name'] ??
+                    tMap?['title'] ??
+                    a['thematic_area_name'] ??
+                    a['thematicAreaName'])
+                ?.toString()
+                .trim();
+            if (tName != null && tName.isNotEmpty && assignmentThematicName.isEmpty) {
+              assignmentThematicName = tName;
+            }
+          }
+        } catch (_) {}
+      }
+
       // If no modules assigned or available, return empty progress without mock fallback
       if (moduleItems.isEmpty) {
-        return const CurriculumProgress(
-          cohortLabel: 'Midwifery Clinical Mentorship',
-          chapters: [],
+        return CurriculumProgress(
+          cohortLabel: assignmentCycleName.isNotEmpty
+              ? assignmentCycleName
+              : 'Clinical Mentorship',
+          chapters: const [],
           cpdHoursAccrued: 0,
-          cpdHoursRequired: 30,
+          cpdHoursRequired: 0,
         );
       }
 
@@ -128,11 +181,21 @@ class DioCurriculumRepository implements CurriculumRepository {
 
         curriculumModules.add(mod);
 
-        final thematicName = m['thematicArea'] is Map
-            ? (m['thematicArea']['name'] ?? 'Core Curriculum').toString()
-            : (m['thematic_area'] is Map
-                ? (m['thematic_area']['name'] ?? 'Core Curriculum').toString()
-                : 'Core Curriculum');
+        String thematicName = '';
+        if (m['thematicArea'] is Map) {
+          thematicName = (m['thematicArea']['name'] ?? m['thematicArea']['title'] ?? '').toString().trim();
+        } else if (m['thematic_area'] is Map) {
+          thematicName = (m['thematic_area']['name'] ?? m['thematic_area']['title'] ?? '').toString().trim();
+        } else if (m['thematic_area_name'] != null || m['thematicAreaName'] != null) {
+          thematicName = (m['thematic_area_name'] ?? m['thematicAreaName']).toString().trim();
+        }
+
+        if (thematicName.isEmpty && assignmentThematicName.isNotEmpty) {
+          thematicName = assignmentThematicName;
+        }
+        if (thematicName.isEmpty) {
+          thematicName = 'Clinical Pathway';
+        }
 
         groupedByThematic.putIfAbsent(thematicName, () => []).add(mod);
       }
@@ -168,16 +231,23 @@ class DioCurriculumRepository implements CurriculumRepository {
           : 15.0;
 
       return CurriculumProgress(
-        cohortLabel: '2026 Cohort',
+        cohortLabel: assignmentCycleName.isNotEmpty
+            ? assignmentCycleName
+            : 'Clinical Mentorship',
         chapters: chapters,
         cpdHoursAccrued: cpdHoursAccrued,
         cpdHoursRequired: cpdHoursRequired,
       );
     } catch (e) {
-      debugPrint('[LEARNING] Error loading curriculum: $e. Using fallback.');
-      return menteeId == 'mentee-1'
-          ? CurriculumSeedData.inProgressMentee
-          : CurriculumSeedData.freshMentee;
+      debugPrint('[LEARNING] Error loading curriculum: $e');
+      return CurriculumProgress(
+        cohortLabel: assignmentCycleName.isNotEmpty
+            ? assignmentCycleName
+            : 'Clinical Mentorship',
+        chapters: const [],
+        cpdHoursAccrued: 0,
+        cpdHoursRequired: 0,
+      );
     }
   }
 

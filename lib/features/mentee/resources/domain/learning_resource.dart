@@ -10,6 +10,11 @@ class LearningResource {
     this.description = '',
     this.downloadUrl,
     this.isStarred = false,
+    this.thematicAreaId,
+    this.thematicAreaName,
+    this.rawCategory = '',
+    this.moduleId,
+    this.isRequired = false,
   });
 
   final String id;
@@ -22,6 +27,11 @@ class LearningResource {
   /// Where the file can be downloaded from. null = not available yet.
   final String? downloadUrl;
   final bool isStarred;
+  final int? thematicAreaId;
+  final String? thematicAreaName;
+  final String rawCategory; // e.g. PARTICIPANT_MANUAL, FACILITATOR_GUIDE, POWERPOINT_PRESENTATION
+  final int? moduleId;
+  final bool isRequired;
 
   bool get isDownloadable => downloadUrl != null;
 
@@ -34,6 +44,11 @@ class LearningResource {
         description: description,
         downloadUrl: downloadUrl,
         isStarred: isStarred ?? this.isStarred,
+        thematicAreaId: thematicAreaId,
+        thematicAreaName: thematicAreaName,
+        rawCategory: rawCategory,
+        moduleId: moduleId,
+        isRequired: isRequired,
       );
 
   String get fileExtension => switch (type) {

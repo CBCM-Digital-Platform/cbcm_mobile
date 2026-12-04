@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_error_mapper.dart';
 import '../domain/logbook_entry.dart';
 
@@ -15,7 +16,7 @@ class LogbookRepository {
       if (menteeId != null) query['mentee_id'] = menteeId;
       if (status != null && status.isNotEmpty) query['status'] = status;
 
-      final res = await _dio.get('/logbook', queryParameters: query);
+      final res = await _dio.get(ApiEndpoints.logbook, queryParameters: query);
       final raw = res.data;
       final list = _extractList(raw);
 
@@ -35,7 +36,7 @@ class LogbookRepository {
   /// Retrieves a specific logbook entry by ID with related data.
   Future<LogbookEntry> getEntry(int id) async {
     try {
-      final res = await _dio.get('/logbook/$id');
+      final res = await _dio.get(ApiEndpoints.logbookEntry(id));
       final raw = res.data;
       final data = raw is Map && raw['data'] is Map
           ? raw['data'] as Map
@@ -51,7 +52,7 @@ class LogbookRepository {
   /// Creates a new logbook entry recorded by a mentee.
   Future<LogbookEntry> createEntry(CreateLogbookRequest request) async {
     try {
-      final res = await _dio.post('/logbook', data: request.toJson());
+      final res = await _dio.post(ApiEndpoints.logbook, data: request.toJson());
       final raw = res.data;
       final data = raw is Map && raw['data'] is Map
           ? raw['data'] as Map
@@ -78,7 +79,7 @@ class LogbookRepository {
   /// Submits a draft logbook entry for mentor review.
   Future<void> submitEntry(int id) async {
     try {
-      await _dio.post('/logbook/$id/submit');
+      await _dio.post(ApiEndpoints.logbookSubmit(id));
     } on DioException catch (e) {
       debugPrint('[LogbookRepository] submitEntry failed: ${e.message}');
       throw apiExceptionFromDio(e);
@@ -88,7 +89,7 @@ class LogbookRepository {
   /// Updates only changed fields on a draft or revision_requested logbook entry.
   Future<LogbookEntry> patchEntry(int id, Map<String, dynamic> delta) async {
     try {
-      final res = await _dio.patch('/logbook/$id', data: delta);
+      final res = await _dio.patch(ApiEndpoints.logbookEntry(id), data: delta);
       final raw = res.data;
       final data = raw is Map && raw['data'] is Map
           ? raw['data'] as Map
@@ -109,7 +110,7 @@ class LogbookRepository {
       if (mentorFeedback != null && mentorFeedback.isNotEmpty) {
         data['mentor_feedback'] = mentorFeedback;
       }
-      await _dio.post('/logbook/$id/approve', data: data.isEmpty ? null : data);
+      await _dio.post(ApiEndpoints.logbookApprove(id), data: data.isEmpty ? null : data);
     } on DioException catch (e) {
       debugPrint('[LogbookRepository] approveEntry failed: ${e.message}');
       throw apiExceptionFromDio(e);
@@ -121,7 +122,7 @@ class LogbookRepository {
     final text = comment ?? revisionReason ?? '';
     try {
       await _dio.post(
-        '/logbook/$id/request-revision',
+        ApiEndpoints.logbookRequestRevision(id),
         data: {
           'revision_reason': text,
           'mentor_feedback': text,
@@ -136,7 +137,7 @@ class LogbookRepository {
   /// Gets logbook progress summary (status counts and approved hours) for a mentee.
   Future<Map<String, dynamic>> getProgress(int menteeId) async {
     try {
-      final res = await _dio.get('/logbook/progress/$menteeId');
+      final res = await _dio.get(ApiEndpoints.logbookProgress(menteeId));
       final data = res.data;
       if (data is Map && data['data'] is Map) {
         return Map<String, dynamic>.from(data['data'] as Map);
@@ -152,7 +153,7 @@ class LogbookRepository {
   /// Fetches thematic areas assigned to a specific mentorship cycle.
   Future<List<Map<String, dynamic>>> getThematicAreasForCycle(int cycleId) async {
     try {
-      final res = await _dio.get('/mentorship-cycles/$cycleId/thematic-areas');
+      final res = await _dio.get(ApiEndpoints.cycleThematicAreas(cycleId));
       final list = _extractList(res.data);
       if (list.isNotEmpty) {
         return list.whereType<Map>().map((m) {
@@ -173,7 +174,7 @@ class LogbookRepository {
   /// Fetches available thematic areas from the backend with no seed fallback.
   Future<List<Map<String, dynamic>>> getThematicAreas() async {
     try {
-      final res = await _dio.get('/thematic-areas');
+      final res = await _dio.get(ApiEndpoints.thematicAreas);
       final list = _extractList(res.data);
       if (list.isNotEmpty) {
         return list
@@ -194,7 +195,7 @@ class LogbookRepository {
   /// Gets the currently active mentorship cycle ID.
   Future<int?> getActiveCycleId() async {
     try {
-      final res = await _dio.get('/mentorship-cycles');
+      final res = await _dio.get(ApiEndpoints.mentorshipCycles);
       final list = _extractList(res.data);
       for (final item in list) {
         if (item is Map && (item['status'] == 'active' || item['is_active'] == true)) {

@@ -26,11 +26,15 @@ import '../../mentee/learning/domain/curriculum.dart';
 import '../../mentee/learning/presentation/learn_page.dart';
 import '../../mentee/learning/presentation/module_detail_page.dart';
 import '../../mentee/mentorship/presentation/my_mentor_page.dart';
+import '../../../core/network/dio_error_mapper.dart';
 import '../../mentee/quizzes/presentation/quiz_page.dart';
-import '../../mentee/resources/data/resource_providers.dart';
-import '../../mentee/resources/domain/learning_resource.dart';
 import '../../mentee/resources/presentation/protected_pdf_page.dart';
 import '../../mentee/resources/presentation/resources_page.dart';
+import '../../resources/data/offline_downloads.dart';
+import '../../resources/data/resources_providers.dart';
+import '../../resources/data/resources_repository.dart';
+import '../../resources/domain/resource_models.dart';
+import '../../resources/presentation/media_player_page.dart';
 import '../../mentor/dashboard/presentation/mentor_dashboard_page.dart';
 import '../../mentor/mentees/data/assigned_mentees_provider.dart';
 import '../../mentor/mentees/presentation/learning_access_page.dart';
@@ -364,197 +368,110 @@ class _NotificationTile extends ConsumerWidget {
     return null;
   }
 
-  void _showResourceSheet(
-    BuildContext context,
+  Future<void> _openExactResource(
+    NavigatorState nav,
     WidgetRef ref,
-    LearningResource resource,
-    bool isMentor,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    Resource r, {
+    required bool isMentor,
+  }) async {
+    // 1. Audio or Video
+    if (r.isMedia) {
+      final contentPath = isMentor
+          ? ResourcesRepository.catalogContentPath(r.id)
+          : ResourcesRepository.myContentPath(r.id);
+      await nav.push(MaterialPageRoute(
+        builder: (_) => MediaPlayerPage(
+          title: r.title,
+          contentPath: contentPath,
+          isVideo: r.kind == ResourceKind.video,
         ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      resource.type == ResourceType.pdf
-                          ? Icons.picture_as_pdf_outlined
-                          : (resource.type == ResourceType.video
-                              ? Icons.videocam_outlined
-                              : Icons.folder_outlined),
-                      color: AppColors.primary,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          resource.category.toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          resource.title,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${resource.fileExtension.toUpperCase()} • ${resource.sizeLabel}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (resource.description.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.black26 : const Color(0xFFF9FAFB),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isDark ? AppColors.darkBorder : const Color(0xFFE5E7EB),
-                    ),
-                  ),
-                  child: Text(
-                    resource.description,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: isDark ? AppColors.darkTextSecondary : const Color(0xFF4B5563),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              if (resource.type == ResourceType.pdf && resource.downloadUrl != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: const Icon(Icons.chrome_reader_mode_outlined),
-                    label: const Text('Read Document Now', style: TextStyle(fontWeight: FontWeight.bold)),
-                    onPressed: () async {
-                      Navigator.of(sheetCtx).pop();
-                      await _readOnlineResource(context, ref, resource);
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('View in Resource Library'),
-                  onPressed: () {
-                    Navigator.of(sheetCtx).pop();
-                    rootNavigatorKey.currentState?.push(
-                      MaterialPageRoute(
-                        builder: (_) => const ResourcesPage(),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _readOnlineResource(
-    BuildContext context,
-    WidgetRef ref,
-    LearningResource r,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final nav = rootNavigatorKey.currentState;
-    final allowed = await ref.read(offlineAccessProvider.notifier).ensureAccess();
-    if (!context.mounted) return;
-    if (!allowed) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Offline access expired. Please connect to internet.')),
-      );
+      ));
       return;
     }
-    messenger.showSnackBar(SnackBar(
-      content: Text('Opening "${r.title}"...'),
-      duration: const Duration(seconds: 2),
-    ));
-    try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.get<List<int>>(
-        r.downloadUrl!,
-        options: Options(responseType: ResponseType.bytes),
-      );
-      final bytes = Uint8List.fromList(res.data ?? const []);
-      if (nav != null) {
-        await nav.push(MaterialPageRoute(
-          builder: (_) => ProtectedPdfPage(title: r.title, bytes: bytes, resourceId: r.id),
-        ));
+
+    // 2. PDF
+    if (r.isPdf) {
+      if (!isMentor) {
+        final allowed =
+            await ref.read(offlineAccessProvider.notifier).ensureAccess();
+        if (!allowed) {
+          final ctx = nav.context;
+          if (ctx.mounted) {
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(
+                  content: Text(
+                      'Offline access expired. Please connect to internet.')),
+            );
+          }
+          return;
+        }
+
+        // Check if downloaded offline
+        final downloads = ref.read(offlineDownloadsProvider);
+        final info = downloads[r.id];
+        if (info?.status == DownloadStatus.downloaded && info?.path != null) {
+          await nav.push(MaterialPageRoute(
+            builder: (_) => ProtectedPdfPage(
+              title: r.title,
+              encryptedPath: info!.path,
+              resourceId: '${r.id}',
+            ),
+          ));
+          return;
+        }
       }
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Could not open document. Check your connection.'),
-      ));
+
+      // Stream online PDF
+      final ctx = nav.context;
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text('Opening ${r.title}...'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      try {
+        final contentPath = isMentor
+            ? ResourcesRepository.catalogContentPath(r.id)
+            : ResourcesRepository.myContentPath(r.id);
+        final res = await ref.read(dioProvider).get<List<int>>(
+              contentPath,
+              options: Options(responseType: ResponseType.bytes),
+            );
+        final bytes = Uint8List.fromList(res.data ?? const []);
+        if (bytes.isEmpty) throw StateError('empty file');
+        await nav.push(MaterialPageRoute(
+          builder: (_) => ProtectedPdfPage(
+            title: r.title,
+            bytes: bytes,
+            resourceId: isMentor ? 'mentor-${r.id}' : '${r.id}',
+          ),
+        ));
+        return;
+      } catch (e) {
+        if (ctx.mounted) {
+          final msg = e is DioException
+              ? apiExceptionFromDio(e).error.message
+              : 'Could not open this file.';
+          ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg)));
+        }
+      }
+    } else {
+      final ctx = nav.context;
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          const SnackBar(
+              content:
+                  Text('This file type cannot be opened in the app yet.')),
+        );
+      }
     }
+
+    // If opening file directly failed or not supported, fall back to library
+    nav.push(MaterialPageRoute(
+      builder: (_) => const ResourcesPage(),
+    ));
   }
 
   Future<void> _openLogbook(
@@ -778,7 +695,16 @@ class _NotificationTile extends ConsumerWidget {
       final mentee = await _findMentee(ref, item);
       if (mentee != null) {
         nav.push(MaterialPageRoute(
-          builder: (_) => LearningAccessPage(mentee.id, mentee.fullName),
+          builder: (_) => LearningAccessPage(
+            mentee.id,
+            mentee.fullName,
+            thematicAreaId: mentee.thematicAreaId,
+            thematicAreaName: mentee.thematicAreaName,
+            cycleId: mentee.cycleId,
+            cycleName: mentee.cycleName,
+            facilityId: mentee.facilityId,
+            assignmentId: mentee.assignmentId,
+          ),
         ));
         return;
       }
@@ -791,7 +717,16 @@ class _NotificationTile extends ConsumerWidget {
         );
         if (picked != null) {
           nav.push(MaterialPageRoute(
-            builder: (_) => LearningAccessPage(picked.id, picked.fullName),
+            builder: (_) => LearningAccessPage(
+              picked.id,
+              picked.fullName,
+              thematicAreaId: picked.thematicAreaId,
+              thematicAreaName: picked.thematicAreaName,
+              cycleId: picked.cycleId,
+              cycleName: picked.cycleName,
+              facilityId: picked.facilityId,
+              assignmentId: picked.assignmentId,
+            ),
           ));
         }
       }
@@ -805,34 +740,51 @@ class _NotificationTile extends ConsumerWidget {
     bool isMentor,
   ) async {
     final text = '${item.type} ${item.referenceType ?? ''} ${item.title} ${item.body}'.toLowerCase();
-    final resourceId = _extractId(item, ['resource', 'guideline', 'protocol', 'doc']);
+    final resourceId = _extractId(item, ['resource', 'guideline', 'protocol', 'doc', 'learning']);
 
-    LearningResource? targetResource;
+    Resource? targetResource;
+    final repo = ref.read(resourcesRepositoryProvider);
+
     try {
-      final allResources = await ref.read(resourceRepositoryProvider).getResources();
-      if (resourceId != null && resourceId > 0) {
-        targetResource = allResources.where((r) => r.id == '$resourceId').firstOrNull;
-      }
-      if (targetResource == null && allResources.isNotEmpty) {
-        targetResource = allResources.where((r) =>
-          r.title.isNotEmpty && text.contains(r.title.toLowerCase())
-        ).firstOrNull;
-        final quoteMatch = RegExp(r'''['"]([^'"]+)['"]''').firstMatch('${item.title} ${item.body}');
-        if (quoteMatch != null) {
-          final quoted = quoteMatch.group(1)!.toLowerCase();
-          targetResource ??= allResources.where((r) =>
-            r.title.toLowerCase().contains(quoted)
-          ).firstOrNull;
+      if (!isMentor) {
+        // Mentee: check my assigned resources
+        final myRecords = await ref.read(myResourcesProvider.future);
+        if (resourceId != null && resourceId > 0) {
+          targetResource = myRecords
+              .where((a) => a.resourceId == resourceId || a.id == resourceId)
+              .map((a) => a.resource)
+              .whereType<Resource>()
+              .firstOrNull;
         }
-        targetResource ??= allResources.where((r) =>
-          r.category.isNotEmpty && text.contains(r.category.toLowerCase())
-        ).firstOrNull;
+        if (targetResource == null && myRecords.isNotEmpty) {
+          final quoteMatch = RegExp(r'''['"]([^'"]+)['"]''').firstMatch('${item.title} ${item.body}');
+          final quoted = quoteMatch?.group(1)?.toLowerCase();
+
+          for (final a in myRecords) {
+            final r = a.resource;
+            if (r == null) continue;
+            if (quoted != null && r.title.toLowerCase().contains(quoted)) {
+              targetResource = r;
+              break;
+            }
+            if (text.contains(r.title.toLowerCase())) {
+              targetResource = r;
+              break;
+            }
+          }
+        }
+      }
+
+      // If still not found (or mentor), try loading directly by resourceId
+      if (targetResource == null && resourceId != null && resourceId > 0) {
+        try {
+          targetResource = await repo.getResource(resourceId);
+        } catch (_) {}
       }
     } catch (_) {}
 
-    final activeCtx = rootNavigatorKey.currentContext;
-    if (targetResource != null && activeCtx != null && activeCtx.mounted) {
-      _showResourceSheet(activeCtx, ref, targetResource, isMentor);
+    if (targetResource != null) {
+      await _openExactResource(nav, ref, targetResource, isMentor: isMentor);
       return;
     }
 
@@ -840,7 +792,16 @@ class _NotificationTile extends ConsumerWidget {
       final mentee = await _findMentee(ref, item);
       if (mentee != null) {
         nav.push(MaterialPageRoute(
-          builder: (_) => LearningAccessPage(mentee.id, mentee.fullName),
+          builder: (_) => LearningAccessPage(
+            mentee.id,
+            mentee.fullName,
+            thematicAreaId: mentee.thematicAreaId,
+            thematicAreaName: mentee.thematicAreaName,
+            cycleId: mentee.cycleId,
+            cycleName: mentee.cycleName,
+            facilityId: mentee.facilityId,
+            assignmentId: mentee.assignmentId,
+          ),
         ));
         return;
       }
@@ -943,15 +904,19 @@ class _NotificationTile extends ConsumerWidget {
       return;
     }
 
-    // 5. Quizzes & Learning Modules / Lessons
-    if (t.contains('quiz') || t.contains('module') || t.contains('lesson') || t.contains('learn') || t.contains('curriculum')) {
-      await _openLearning(nav, ref, item, isMentor);
+    // 5. Clinical Resources & Guidelines (Checked before generic learning because
+    // messages like "A learning resource has been assigned" contain the word 'learning')
+    if (t.contains('resource') ||
+        t.contains('guideline') ||
+        t.contains('protocol') ||
+        (item.referenceType?.toLowerCase().contains('resource') ?? false)) {
+      await _openResources(nav, ref, item, isMentor);
       return;
     }
 
-    // 6. Clinical Resources & Guidelines
-    if (t.contains('resource') || t.contains('guideline') || t.contains('protocol')) {
-      await _openResources(nav, ref, item, isMentor);
+    // 6. Quizzes & Learning Modules / Lessons
+    if (t.contains('quiz') || t.contains('module') || t.contains('lesson') || t.contains('learn') || t.contains('curriculum')) {
+      await _openLearning(nav, ref, item, isMentor);
       return;
     }
 

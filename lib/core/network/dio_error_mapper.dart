@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'api_response.dart';
@@ -9,7 +10,18 @@ ApiException apiExceptionFromDio(DioException e) {
   debugPrint('[NETWORK] type=${e.type} status=${e.response?.statusCode} '
       'url=${e.requestOptions.uri} error=${e.error} message=${e.message}');
 
-  final data = e.response?.data;
+  dynamic data = e.response?.data;
+
+  // When responseType: ResponseType.bytes is used, Dio returns data as List<int>.
+  if (data is List<int>) {
+    try {
+      data = jsonDecode(utf8.decode(data));
+    } catch (_) {}
+  } else if (data is String) {
+    try {
+      data = jsonDecode(data);
+    } catch (_) {}
+  }
 
   // The backend answered with its standard error envelope.
   if (data is Map && data['error'] is Map) {

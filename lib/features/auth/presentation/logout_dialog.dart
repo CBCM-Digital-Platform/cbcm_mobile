@@ -35,11 +35,13 @@ Future<void> confirmAndLogout(BuildContext context, WidgetRef ref) async {
         .catchError((_) {}),
   );
 
+  final router = ref.read(appRouterProvider);
+
   // Clears the stored session and the role, which also re-checks the router.
   await ref.read(currentRoleProvider.notifier).logout();
 
   // Explicitly navigate to login screen via the router provider
-  ref.read(appRouterProvider).go(AppRoutes.login);
+  router.go(AppRoutes.login);
 }
 
 class _LogoutDialog extends StatelessWidget {

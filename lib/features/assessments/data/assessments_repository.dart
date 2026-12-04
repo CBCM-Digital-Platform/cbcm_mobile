@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../../../core/storage/secure_storage.dart';
@@ -104,7 +105,7 @@ class AssessmentsRepository {
       if (cycleId != null && cycleId > 0) query['cycle_id'] = cycleId;
       if (status != null && status.isNotEmpty) query['status'] = status;
 
-      final res = await _dio.get('/assessments', queryParameters: query);
+      final res = await _dio.get(ApiEndpoints.assessments, queryParameters: query);
       final rawList = _extractList(res.data);
       final parsed = rawList
           .whereType<Map>()
@@ -135,7 +136,7 @@ class AssessmentsRepository {
   /// Fetches a single assessment with full criteria, checklist, and theory scores.
   Future<Assessment> getById(int id) async {
     try {
-      final res = await _dio.get('/assessments/$id');
+      final res = await _dio.get(ApiEndpoints.assessment(id));
       final data = _extractMap(res.data);
       if (data == null) throw StateError('Empty response for assessment $id');
       return Assessment.fromJson(data);
@@ -148,7 +149,7 @@ class AssessmentsRepository {
   /// Creates a draft assessment for a mentee-mentor pair.
   Future<Assessment> create(CreateAssessmentRequest req) async {
     try {
-      final res = await _dio.post('/assessments', data: req.toJson());
+      final res = await _dio.post(ApiEndpoints.assessments, data: req.toJson());
       final data = _extractMap(res.data);
       if (data == null) throw StateError('Empty assessment creation response');
       return Assessment.fromJson(data);
@@ -165,7 +166,7 @@ class AssessmentsRepository {
   ) async {
     try {
       await _dio.post(
-        '/assessments/$assessmentId/criteria-scores',
+        ApiEndpoints.assessmentCriteriaScores(assessmentId),
         data: {
           'criteria_scores': criteria.map((c) => c.toJson()).toList(),
         },
@@ -183,7 +184,7 @@ class AssessmentsRepository {
   ) async {
     try {
       await _dio.post(
-        '/assessments/$assessmentId/checklist-items',
+        ApiEndpoints.assessmentChecklistItems(assessmentId),
         data: {
           'checklist_items': items.map((i) => i.toJson()).toList(),
         },
@@ -198,7 +199,7 @@ class AssessmentsRepository {
   Future<void> setTheoryScore(int assessmentId, double theoryScore) async {
     try {
       await _dio.post(
-        '/assessments/$assessmentId/theory-score',
+        ApiEndpoints.assessmentTheoryScore(assessmentId),
         data: {'theory_score': theoryScore},
       );
     } on DioException catch (e) {
@@ -219,7 +220,7 @@ class AssessmentsRepository {
       if (prerequisitesMet != null) body['prerequisites_met'] = prerequisitesMet;
       if (body.isEmpty) return;
 
-      await _dio.patch('/assessments/$assessmentId', data: body);
+      await _dio.patch(ApiEndpoints.assessment(assessmentId), data: body);
     } on DioException catch (e) {
       debugPrint('[AssessmentsRepository] updateDetails failed: ${e.response?.data ?? e.message}');
       throw apiExceptionFromDio(e);
@@ -229,7 +230,7 @@ class AssessmentsRepository {
   /// Finalizes an assessment (calculates aggregate score and signs off competency).
   Future<Assessment> finalize(int assessmentId) async {
     try {
-      final res = await _dio.post('/assessments/$assessmentId/finalize');
+      final res = await _dio.post(ApiEndpoints.assessmentFinalize(assessmentId));
       final data = _extractMap(res.data);
       if (data != null) return Assessment.fromJson(data);
       return await getById(assessmentId);
@@ -242,7 +243,7 @@ class AssessmentsRepository {
   /// Finds the currently active mentorship cycle ID.
   Future<int?> getActiveCycleId() async {
     try {
-      final res = await _dio.get('/mentorship-cycles');
+      final res = await _dio.get(ApiEndpoints.mentorshipCycles);
       final list = _extractList(res.data);
       for (final item in list) {
         if (item is Map && item['status'] == 'active') {
@@ -262,7 +263,7 @@ class AssessmentsRepository {
   Future<List<Map<String, dynamic>>> getThematicAreasForCycle(int? cycleId) async {
     if (cycleId == null || cycleId <= 0) return const [];
     try {
-      final res = await _dio.get('/mentorship-cycles/$cycleId/thematic-areas');
+      final res = await _dio.get(ApiEndpoints.cycleThematicAreas(cycleId));
       final list = _extractList(res.data);
       return [
         for (final item in list)

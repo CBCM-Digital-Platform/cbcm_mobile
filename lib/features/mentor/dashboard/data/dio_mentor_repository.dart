@@ -19,8 +19,8 @@ class DioMentorRepository implements MentorRepository {
       _get(ApiEndpoints.mentorAssignments(id)),
       _get(ApiEndpoints.sessions, query: {'mentor_id': id, 'limit': 50}),
       _get(ApiEndpoints.mentorshipCycles),
-      _get('/logbook', query: {'status': 'submitted'}),
-      _get('/activity-logs', query: {'limit': 5}),
+      _get(ApiEndpoints.logbook, query: {'status': 'submitted'}),
+      _get(ApiEndpoints.activityLogs, query: {'limit': 5}),
     ]);
     final assignmentsData = results[0];
     final sessionsData = results[1];

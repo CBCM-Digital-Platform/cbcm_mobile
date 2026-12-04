@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_error_mapper.dart';
 import '../../../core/network/dio_provider.dart';
 import '../domain/app_notification.dart';
@@ -35,7 +36,7 @@ class NotificationsRepository {
 
   /// GET /notifications
   Future<List<AppNotification>> list() async {
-    final body = await _call(() => _dio.get('/notifications'));
+    final body = await _call(() => _dio.get(ApiEndpoints.notifications));
     final data = body['data'];
     final list = data is List
         ? data
@@ -50,7 +51,7 @@ class NotificationsRepository {
 
   /// GET /notifications/unread-count
   Future<int> unreadCount() async {
-    final body = await _call(() => _dio.get('/notifications/unread-count'));
+    final body = await _call(() => _dio.get(ApiEndpoints.notificationsUnreadCount));
     final data = body['data'];
     if (data is num) return data.toInt();
     if (data is Map) {
@@ -70,17 +71,17 @@ class NotificationsRepository {
 
   /// PATCH /notifications/{id}/read
   Future<void> markRead(int id) async {
-    await _call(() => _dio.patch('/notifications/$id/read'));
+    await _call(() => _dio.patch(ApiEndpoints.notificationRead(id)));
   }
 
   /// PATCH /notifications/read-all
   Future<void> markAllRead() async {
-    await _call(() => _dio.patch('/notifications/read-all'));
+    await _call(() => _dio.patch(ApiEndpoints.notificationsReadAll));
   }
 
   /// DELETE /notifications/{id}
   Future<void> delete(int id) async {
-    await _call(() => _dio.delete('/notifications/$id'));
+    await _call(() => _dio.delete(ApiEndpoints.notification(id)));
   }
 }
 

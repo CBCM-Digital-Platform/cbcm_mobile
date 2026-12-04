@@ -76,7 +76,14 @@ class MockResourceRepository implements ResourceRepository {
   }
 
   @override
-  Future<void> assignToMentee(int menteeId, Set<String> resourceIds) async {
+  Future<void> assignToMentee(int menteeId, Set<String> resourceIds,
+      {int? moduleId, Map<String, int?>? moduleIds}) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+
+  @override
+  Future<void> revokeFromMentee(int menteeId, Set<String> resourceIds,
+      {int? moduleId, Map<String, int?>? moduleIds}) async {
     await Future.delayed(const Duration(milliseconds: 100));
   }
 

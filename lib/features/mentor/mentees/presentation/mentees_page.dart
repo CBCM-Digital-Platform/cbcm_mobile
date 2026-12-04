@@ -1,4 +1,3 @@
-import '../../../certificates/presentation/certificate_eligibility_sheet.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../routing/app_routes.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +12,7 @@ import '../../../messaging/presentation/contact_picker.dart';
 import '../../sessions/presentation/schedule_session_sheet.dart';
 import '../data/assigned_mentees_provider.dart';
 import '../../../assessments/assessments_page.dart';
+import '../../../progress/data/progress_repository.dart';
 import '../../../progress/presentation/mentee_progress_card.dart';
 import 'learning_access_page.dart';
 
@@ -25,8 +25,6 @@ class MenteesPage extends ConsumerStatefulWidget {
 
 class _MenteesPageState extends ConsumerState<MenteesPage> {
   final _searchController = TextEditingController();
-  String _selectedFacility = 'All Facilities';
-  String _selectedLevel = 'All Levels';
 
   @override
   void dispose() {
@@ -103,45 +101,7 @@ class _MenteesPageState extends ConsumerState<MenteesPage> {
                   );
                 },
               ),
-              const SizedBox(height: 12),
-
-              // Filters Row
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildFilterDropdown(
-                      context: context,
-                      value: _selectedFacility,
-                      items: const [
-                        'All Facilities',
-                        'Unit A',
-                        'Clinic North',
-                        'Labor Ward',
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedFacility = val);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildFilterDropdown(
-                      context: context,
-                      value: _selectedLevel,
-                      items: const [
-                        'All Levels',
-                        'Novice',
-                        'Intermediate',
-                        'Advanced',
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedLevel = val);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
               // Mentees list
               menteesAsync.when(
@@ -166,14 +126,9 @@ class _MenteesPageState extends ConsumerState<MenteesPage> {
                 data: (mentees) {
                   final query = _searchController.text.trim().toLowerCase();
                   final filtered = mentees.where((m) {
-                    final matchesQuery = query.isEmpty ||
+                    return query.isEmpty ||
                         m.fullName.toLowerCase().contains(query) ||
                         m.id.toString().contains(query);
-                    final matchesFacility = _selectedFacility == 'All Facilities' ||
-                        m.facility.toLowerCase() == _selectedFacility.toLowerCase();
-                    final matchesLevel = _selectedLevel == 'All Levels' ||
-                        m.level.toLowerCase() == _selectedLevel.toLowerCase();
-                    return matchesQuery && matchesFacility && matchesLevel;
                   }).toList();
 
                   if (filtered.isEmpty) {
@@ -211,54 +166,6 @@ class _MenteesPageState extends ConsumerState<MenteesPage> {
       ),
     );
   }
-
-  Widget _buildFilterDropdown({
-    required BuildContext context,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-        ),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: isDark ? AppColors.darkElevatedSurface : Colors.white,
-          style: TextStyle(
-            fontSize: 13,
-            color: isDark ? AppColors.darkTextPrimary : Colors.black87,
-            fontWeight: FontWeight.w500,
-          ),
-          icon: Icon(
-            Icons.keyboard_arrow_down,
-            size: 20,
-            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-          ),
-          items: items
-              .map((item) => DropdownMenuItem(
-                    value: item,
-                    child: Text(
-                      item,
-                      style: TextStyle(
-                        color: isDark ? AppColors.darkTextPrimary : Colors.black87,
-                      ),
-                    ),
-                  ))
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
 }
 
 class _MenteeCard extends ConsumerWidget {
@@ -273,6 +180,15 @@ class _MenteeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final thematicMap = ref.watch(thematicAreaNamesProvider).asData?.value ?? const <int, String>{};
+    final effectiveThematicName = mentee.thematicAreaName.trim().isNotEmpty
+        ? mentee.thematicAreaName.trim()
+        : (mentee.thematicAreaId != null ? (thematicMap[mentee.thematicAreaId] ?? '') : '');
+
+    final cycleMap = ref.watch(cycleNamesProvider).asData?.value ?? const <int, String>{};
+    final effectiveCycleName = (mentee.cycleId != null ? cycleMap[mentee.cycleId] : null) ??
+        (mentee.cycleName.startsWith('Cycle ') ? '' : mentee.cycleName.trim());
+
     final subtitle = [
       if (mentee.facility.isNotEmpty) mentee.facility,
       if (mentee.level.isNotEmpty) mentee.level,
@@ -282,7 +198,14 @@ class _MenteeCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 14),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _showMenteeDetailsSheet(context, ref, mentee, onSchedule),
+        onTap: () => _showMenteeDetailsSheet(
+          context,
+          ref,
+          mentee,
+          onSchedule,
+          effectiveThematicName,
+          effectiveCycleName,
+        ),
         child: AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,69 +287,111 @@ class _MenteeCard extends ConsumerWidget {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: mentee.needsReview
-                          ? (isDark
-                              ? Colors.red.shade900.withValues(alpha: 0.35)
-                              : Colors.red.shade50)
-                          : (isDark
-                              ? Colors.green.shade900.withValues(alpha: 0.35)
-                              : Colors.green.shade50),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: mentee.needsReview
-                            ? (isDark ? Colors.red.shade700 : Colors.red.shade200)
-                            : (isDark ? Colors.green.shade700 : Colors.green.shade200),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          mentee.needsReview
-                              ? Icons.error_outline
-                              : Icons.check_circle_outline,
-                          size: 13,
-                          color: mentee.needsReview
-                              ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
-                              : (isDark ? Colors.green.shade300 : Colors.green.shade700),
+                  if (mentee.needsReview)
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.red.shade900.withValues(alpha: 0.35)
+                            : Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isDark ? Colors.red.shade700 : Colors.red.shade200,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          mentee.needsReview ? 'Needs Review' : 'Up to date',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: mentee.needsReview
-                                ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
-                                : (isDark ? Colors.green.shade300 : Colors.green.shade700),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            size: 13,
+                            color: isDark ? Colors.red.shade300 : Colors.red.shade700,
                           ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Needs Review',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (effectiveThematicName.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF2563EB) : const Color(0xFFBFDBFE),
                         ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: isDark ? const Color(0xFF2563EB) : const Color(0xFFBFDBFE),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            size: 13,
+                            color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+                          ),
+                          const SizedBox(width: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Text(
+                              effectiveThematicName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Text(
-                      'Clinical Practicum',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+                  if (effectiveCycleName.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1B382B) : const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF059669) : const Color(0xFFA7F3D0),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.sync_rounded,
+                            size: 13,
+                            color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                          ),
+                          const SizedBox(width: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Text(
+                              effectiveCycleName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -520,8 +485,10 @@ class _MenteeCard extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AssignedMentee mentee,
-    VoidCallback onSchedule,
-  ) {
+    VoidCallback onSchedule, [
+    String? resolvedThematicName,
+    String? resolvedCycleName,
+  ]) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -616,33 +583,17 @@ class _MenteeCard extends ConsumerWidget {
                             ),
                           ),
                         Text(
-                          '${mentee.facility} • ${mentee.level}',
+                          [
+                            if (mentee.facility.isNotEmpty) mentee.facility,
+                            if (mentee.level.isNotEmpty) mentee.level,
+                            if (resolvedCycleName != null && resolvedCycleName.isNotEmpty) resolvedCycleName,
+                          ].join(' • '),
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.green.shade900.withValues(alpha: 0.35)
-                          : Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isDark ? Colors.green.shade700 : Colors.green.shade200,
-                      ),
-                    ),
-                    child: Text(
-                      'Enrolled',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.green.shade300 : Colors.green.shade700,
-                      ),
                     ),
                   ),
                 ],
@@ -714,39 +665,6 @@ class _MenteeCard extends ConsumerWidget {
               MenteeProgressCard(menteeId: mentee.id),
               const SizedBox(height: 16),
 
-              // Assignments & Quizzes Section
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Active Assignments',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.darkTextPrimary : Colors.grey.shade800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkElevatedSurface : Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                  ),
-                ),
-                child: Text(
-                  'No data yet',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                  ),
-                ),
-              ),
               const SizedBox(height: 16),
 
               // Action Buttons
@@ -761,6 +679,16 @@ class _MenteeCard extends ConsumerWidget {
                         builder: (_) => LearningAccessPage(
                           mentee.id,
                           mentee.fullName,
+                          thematicAreaId: mentee.thematicAreaId,
+                          thematicAreaName: (resolvedThematicName != null && resolvedThematicName.isNotEmpty)
+                              ? resolvedThematicName
+                              : mentee.thematicAreaName,
+                          cycleId: mentee.cycleId,
+                          cycleName: (resolvedCycleName != null && resolvedCycleName.isNotEmpty)
+                              ? resolvedCycleName
+                              : mentee.cycleName,
+                          facilityId: mentee.facilityId,
+                          assignmentId: mentee.assignmentId,
                         ),
                       ),
                     );
@@ -768,49 +696,26 @@ class _MenteeCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: 'Assessments',
-                      icon: const Icon(Icons.assignment_outlined, size: 18),
-                      variant: AppButtonVariant.secondary,
-                      onPressed: () {
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute(
-                            builder: (_) => AssessmentsPage(
-                              menteeId: mentee.id,
-                              menteeName: mentee.fullName,
-                              facilityId: mentee.facilityId,
-                              cycleId: mentee.cycleId,
-                              thematicAreaId: mentee.thematicAreaId,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppButton(
-                      label: 'Certificate',
-                      icon: const Icon(Icons.workspace_premium_outlined, size: 18),
-                      variant: AppButtonVariant.secondary,
-                      onPressed: () {
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          builder: (_) => CertificateEligibilitySheet(
-                            menteeId: mentee.id,
-                            menteeName: mentee.fullName,
-                            cycleId: mentee.cycleId ?? 1,
-                            thematicAreaId: mentee.thematicAreaId ?? 1,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: 'Assessments',
+                  icon: const Icon(Icons.assignment_outlined, size: 18),
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => AssessmentsPage(
+                          menteeId: mentee.id,
+                          menteeName: mentee.fullName,
+                          facilityId: mentee.facilityId,
+                          cycleId: mentee.cycleId,
+                          thematicAreaId: mentee.thematicAreaId,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
           ),

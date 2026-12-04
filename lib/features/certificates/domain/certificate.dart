@@ -53,7 +53,7 @@ class Certificate {
     if (json['cycle'] is Map) {
       cycle = (json['cycle']['name'] ?? '').toString();
     }
-    if (cycle.isEmpty) cycle = (json['cycle_name'] ?? 'Cycle #${json['cycle_id']}').toString();
+    if (cycle.isEmpty) cycle = (json['cycle_name'] ?? json['cycleName'] ?? '').toString();
 
     String? issuer;
     if (json['issuedBy'] is Map) {

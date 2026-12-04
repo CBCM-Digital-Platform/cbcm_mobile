@@ -1,14 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../../../core/storage/secure_storage_provider.dart';
+import '../../../auth/domain/user_role.dart';
+import '../../../auth/presentation/current_role_provider.dart';
 import '../../../messaging/data/messaging_providers.dart';
 import '../domain/learning_resource.dart';
 import '../domain/resource_repository.dart';
 import 'dio_resource_repository.dart';
-import 'resource_assignments.dart';
 
-final resourceRepositoryProvider =
-    Provider<ResourceRepository>((ref) => DioResourceRepository(ref.watch(dioProvider)));
+final resourceRepositoryProvider = Provider<ResourceRepository>((ref) {
+  final role = ref.watch(currentRoleProvider);
+  return DioResourceRepository(
+    ref.watch(dioProvider),
+    isMentor: role == UserRole.mentor,
+  );
+});
 
 class ResourcesController extends AsyncNotifier<List<LearningResource>> {
   String _key(int? id) => 'starred:$id';
@@ -16,15 +22,12 @@ class ResourcesController extends AsyncNotifier<List<LearningResource>> {
   @override
   Future<List<LearningResource>> build() async {
     final myId = await ref.watch(currentUserIdProvider.future);
-    await ref.watch(resourceAssignmentsProvider.future);
-    final assigned = ref.read(resourceAssignmentsProvider.notifier).idsFor(myId);
     final raw = await ref.read(secureStorageProvider).read(_key(myId));
     final stars = (raw ?? '').split(',').where((s) => s.isNotEmpty).toSet();
     final all = await ref.watch(resourceRepositoryProvider).getResources();
     return [
       for (final r in all)
-        if (assigned == null || assigned.contains(r.id))
-          r.copyWith(isStarred: stars.contains(r.id)),
+        r.copyWith(isStarred: stars.contains(r.id)),
     ];
   }
 

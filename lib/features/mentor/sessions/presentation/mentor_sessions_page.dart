@@ -11,6 +11,7 @@ import '../data/sessions_repository_provider.dart';
 import '../domain/session_model.dart';
 import 'meeting_launcher.dart';
 import 'schedule_session_sheet.dart';
+import 'session_detail_page.dart';
 
 final mentorSessionsProvider =
     FutureProvider.autoDispose<List<SessionModel>>((ref) async {
@@ -255,152 +256,284 @@ class SessionCard extends ConsumerWidget {
     final roleSubtitle = isMenteeView ? 'Assigned Mentor' : 'Assigned Mentee';
 
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top row: Date/Time + Mode chip
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                _formatDateTime(session.scheduledStartTime),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => SessionDetailPage(session: session),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top row: Date/Time + Status & Mode chips
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    _formatDateTime(session.scheduledStartTime),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                    ),
+                  ),
                 ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isVirtual
-                      ? (isDark ? Colors.teal.withValues(alpha: 0.25) : Colors.teal.withValues(alpha: 0.12))
-                      : (isDark ? Colors.orange.withValues(alpha: 0.25) : Colors.orange.withValues(alpha: 0.12)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
+                const SizedBox(width: 8),
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      isVirtual
-                          ? Icons.videocam_outlined
-                          : Icons.location_on_outlined,
-                      size: 14,
-                      color: isVirtual ? (isDark ? Colors.tealAccent : Colors.teal) : Colors.orange.shade800,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isVirtual ? 'Virtual (Jitsi)' : 'In-Person',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isVirtual ? (isDark ? Colors.tealAccent : Colors.teal) : Colors.orange.shade800,
+                    if (session.isCompleted) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.blue.withValues(alpha: 0.25) : Colors.blue.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check_circle_outline, size: 12, color: isDark ? Colors.lightBlueAccent : Colors.blue.shade700),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Completed',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.lightBlueAccent : Colors.blue.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ] else if (session.isCancelled) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.red.withValues(alpha: 0.25) : Colors.red.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.cancel_outlined, size: 12, color: isDark ? Colors.redAccent : Colors.red.shade700),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Cancelled',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.redAccent : Colors.red.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ] else if (session.isInProgress) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.green.withValues(alpha: 0.25) : Colors.green.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.fiber_manual_record, size: 10, color: Colors.green),
+                            SizedBox(width: 3),
+                            Text(
+                              'Live',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: isVirtual
+                            ? (isDark ? Colors.teal.withValues(alpha: 0.25) : Colors.teal.withValues(alpha: 0.12))
+                            : (isDark ? Colors.orange.withValues(alpha: 0.25) : Colors.orange.withValues(alpha: 0.12)),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isVirtual ? Icons.videocam_outlined : Icons.location_on_outlined,
+                            size: 13,
+                            color: isVirtual ? (isDark ? Colors.tealAccent : Colors.teal) : Colors.orange.shade800,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            isVirtual ? 'Virtual' : 'In-Person',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: isVirtual ? (isDark ? Colors.tealAccent : Colors.teal) : Colors.orange.shade800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+              ],
+            ),
+            const SizedBox(height: 10),
 
-          // Avatar and title
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                child: Icon(Icons.person, color: isDark ? AppColors.primaryLight : AppColors.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      partnerName,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      session.sessionGoals != null && session.sessionGoals!.isNotEmpty
-                          ? session.sessionGoals!
-                          : '$roleSubtitle • ${session.sessionType}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          if (session.location != null && session.location!.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            // Avatar and title
             Row(
               children: [
-                Icon(Icons.pin_drop_outlined,
-                    size: 14, color: isDark ? AppColors.darkTextSecondary : Colors.grey),
-                const SizedBox(width: 4),
-                Text(
-                  session.location!,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                  child: Icon(Icons.person, color: isDark ? AppColors.primaryLight : AppColors.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        partnerName,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        session.sessionGoals != null && session.sessionGoals!.isNotEmpty
+                            ? session.sessionGoals!
+                            : '$roleSubtitle • ${session.sessionType}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ],
 
-          const SizedBox(height: 14),
-
-          // Action buttons
-          Row(
-            children: [
-              if (isVirtual)
-                Expanded(
-                  child: AppButton(
-                    label: 'Join Meeting',
-                    onPressed: () {
-                      launchJitsiMeeting(
-                        context: context,
-                        ref: ref,
-                        sessionId: session.id,
-                        sessionTitle: partnerName,
-                        fallbackUrl: session.location != null &&
-                                session.location!.startsWith('http')
-                            ? session.location
-                            : null,
-                      );
-                    },
+            if (session.location != null && session.location!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(Icons.pin_drop_outlined,
+                      size: 14, color: isDark ? AppColors.darkTextSecondary : Colors.grey),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      session.location!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                      ),
+                    ),
                   ),
-                )
-              else
-                Expanded(
-                  child: AppButton(
-                    label: 'Clinical Visit',
-                    variant: AppButtonVariant.secondary,
-                    onPressed: () {},
-                  ),
-                ),
-              if (onReschedule != null) ...[
-                const SizedBox(width: 8),
-                AppButton(
-                  label: 'Reschedule',
-                  variant: AppButtonVariant.secondary,
-                  onPressed: onReschedule,
-                ),
-              ],
+                ],
+              ),
             ],
-          ),
-        ],
+
+            const SizedBox(height: 14),
+
+            // Action buttons
+            Row(
+              children: [
+                if (session.isCompleted)
+                  Expanded(
+                    child: AppButton(
+                      label: 'Session Completed',
+                      variant: AppButtonVariant.secondary,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SessionDetailPage(session: session),
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                else if (session.isCancelled)
+                  Expanded(
+                    child: AppButton(
+                      label: 'Cancelled',
+                      variant: AppButtonVariant.secondary,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SessionDetailPage(session: session),
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                else if (isVirtual)
+                  Expanded(
+                    child: AppButton(
+                      label: session.isInProgress ? 'Join Live Meeting' : 'Join Meeting',
+                      onPressed: () {
+                        launchJitsiMeeting(
+                          context: context,
+                          ref: ref,
+                          sessionId: session.id,
+                          sessionTitle: partnerName,
+                          fallbackUrl: session.location != null &&
+                                  session.location!.startsWith('http')
+                              ? session.location
+                              : null,
+                        );
+                      },
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: AppButton(
+                      label: 'Clinical Visit',
+                      variant: AppButtonVariant.secondary,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SessionDetailPage(session: session),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (onReschedule != null && !session.isCompleted && !session.isCancelled) ...[
+                  const SizedBox(width: 8),
+                  AppButton(
+                    label: 'Reschedule',
+                    variant: AppButtonVariant.secondary,
+                    onPressed: onReschedule,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

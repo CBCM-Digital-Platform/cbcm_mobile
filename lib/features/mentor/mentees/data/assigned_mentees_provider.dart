@@ -5,6 +5,7 @@ import '../../../auth/presentation/current_role_provider.dart';
 import '../../sessions/data/assignments_provider.dart';
 import '../../../messaging/data/temporary_contacts.dart';
 import '../../../messaging/domain/message_models.dart';
+import '../../../progress/data/progress_repository.dart';
 
 class AssignedMentee {
   const AssignedMentee({
@@ -20,7 +21,9 @@ class AssignedMentee {
     required this.isOnline,
     this.facilityId,
     this.cycleId,
+    this.cycleName = '',
     this.thematicAreaId,
+    this.thematicAreaName = '',
     this.messageUser,
   });
 
@@ -36,7 +39,9 @@ class AssignedMentee {
   final bool isOnline;
   final int? facilityId;
   final int? cycleId;
+  final String cycleName;
   final int? thematicAreaId;
+  final String thematicAreaName;
   final MessageUser? messageUser;
 }
 
@@ -49,22 +54,28 @@ final assignedMenteesProvider =
   final role = ref.watch(currentRoleProvider);
   if (role != UserRole.mentor) return const <AssignedMentee>[];
 
-  // Start loading names while the assignments request is in flight.
+  // Start loading names, thematic area names, and cycle names while assignments request is in flight.
   final contactsFuture = ref
       .watch(contactsApiProvider.future)
       .catchError((_) => <MessageUser>[]);
 
+  final thematicNamesFuture = ref
+      .watch(thematicAreaNamesProvider.future)
+      .catchError((_) => <int, String>{});
+
+  final cycleNamesFuture = ref
+      .watch(cycleNamesProvider.future)
+      .catchError((_) => <int, String>{});
+
   final assignments = await ref.watch(mentorAssignmentsProvider.future);
 
   final contacts = await contactsFuture;
+  final thematicNames = await thematicNamesFuture;
+  final cycleNames = await cycleNamesFuture;
   final result = <AssignedMentee>[];
 
   for (final item in assignments) {
     final a = Map<String, dynamic>.from(item);
-
-    // Only active assignments.
-    final status = a['status']?.toString();
-    if (status != null && status != 'assigned') continue;
 
     final menteeMap = a['mentee'] is Map
         ? Map<String, dynamic>.from(a['mentee'] as Map)
@@ -98,8 +109,57 @@ final assignedMenteesProvider =
         (facilityMap?['name'] ?? a['facility_name'] ?? '').toString();
 
     final facilityIdNum = (facilityMap?['id'] ?? a['facility_id'] ?? a['facilityId']) as num?;
-    final cycleIdNum = (a['cycle_id'] ?? a['cycleId']) as num?;
-    final thematicAreaIdNum = (a['thematic_area_id'] ?? a['thematicAreaId']) as num?;
+
+    final thematicMap = a['thematic_area'] is Map
+        ? a['thematic_area'] as Map
+        : (a['thematicArea'] is Map ? a['thematicArea'] as Map : null);
+    final thematicAreaIdNum =
+        (thematicMap?['id'] ?? a['thematic_area_id'] ?? a['thematicAreaId']) as num?;
+    var thematicAreaName = (thematicMap?['name'] ??
+            thematicMap?['title'] ??
+            thematicMap?['code'] ??
+            a['thematic_area_name'] ??
+            a['thematicAreaName'] ??
+            '')
+        .toString()
+        .trim();
+
+    if (thematicAreaName.isEmpty && thematicAreaIdNum != null) {
+      thematicAreaName = thematicNames[thematicAreaIdNum.toInt()] ?? '';
+    }
+
+    final cycleMap = a['cycle'] is Map
+        ? a['cycle'] as Map
+        : (a['mentorship_cycle'] is Map ? a['mentorship_cycle'] as Map : null);
+    final cycleIdNum = (cycleMap?['id'] ??
+            cycleMap?['cycle_id'] ??
+            a['cycle_id'] ??
+            a['cycleId'] ??
+            a['mentorship_cycle_id'] ??
+            a['mentorshipCycleId']) as num?;
+    var cycleName = (cycleMap?['name'] ??
+            cycleMap?['title'] ??
+            a['cycle_name'] ??
+            a['cycleName'] ??
+            '')
+        .toString()
+        .trim();
+    if (cycleIdNum != null) {
+      final cid = cycleIdNum.toInt();
+      var resolved = cycleNames[cid];
+      if ((resolved == null || resolved.isEmpty) &&
+          (cycleName.isEmpty || cycleName.startsWith('Cycle ') || cycleName.startsWith('Cycle #'))) {
+        try {
+          resolved = await ref.read(progressRepositoryProvider).cycleName(cid);
+          if (resolved != null && resolved.isNotEmpty) {
+            cycleNames[cid] = resolved;
+          }
+        } catch (_) {}
+      }
+      if (resolved != null && resolved.isNotEmpty) {
+        cycleName = resolved;
+      }
+    }
 
     result.add(
       AssignedMentee(
@@ -115,7 +175,9 @@ final assignedMenteesProvider =
         isOnline: false,
         facilityId: facilityIdNum?.toInt(),
         cycleId: cycleIdNum?.toInt(),
+        cycleName: cycleName,
         thematicAreaId: thematicAreaIdNum?.toInt(),
+        thematicAreaName: thematicAreaName,
         messageUser: contact ??
             MessageUser(id: menteeId, fullName: name, role: 'mentee'),
       ),

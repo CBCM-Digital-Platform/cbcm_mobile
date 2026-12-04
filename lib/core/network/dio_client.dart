@@ -25,9 +25,14 @@ class DioClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _storage.read(StorageKeys.accessToken);
-          if (token != null) {
-            options.headers['Authorization'] = 'Bearer $token';
+          if (_isApiHost(options)) {
+            final token = await _storage.read(StorageKeys.accessToken);
+            if (token != null) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          } else {
+            // Never send the token to absolute URLs on other hosts
+            options.headers.remove('Authorization');
           }
           handler.next(options);
         },
@@ -47,6 +52,18 @@ class DioClient {
   // simultaneous refreshes would invalidate each other.
   Future<_RefreshResult>? _refreshing;
 
+  bool _isApiHost(RequestOptions options) {
+    try {
+      final baseUri = Uri.tryParse(dio.options.baseUrl);
+      if (baseUri == null || baseUri.host.isEmpty) return false;
+      final reqUri = options.uri;
+      return reqUri.host.isNotEmpty &&
+          reqUri.host.toLowerCase() == baseUri.host.toLowerCase();
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool _isAuthPath(String path) =>
       path.contains(ApiEndpoints.login) ||
       path.contains(ApiEndpoints.refreshToken) ||
@@ -60,6 +77,7 @@ class DioClient {
     final options = error.requestOptions;
 
     final shouldTryRefresh = error.response?.statusCode == 401 &&
+        _isApiHost(options) &&
         !_isAuthPath(options.path) &&
         options.extra['retried'] != true;
 
@@ -76,8 +94,10 @@ class DioClient {
     switch (result) {
       case _RefreshResult.refreshed:
         try {
-          final token = await _storage.read(StorageKeys.accessToken);
-          options.headers['Authorization'] = 'Bearer $token';
+          if (_isApiHost(options)) {
+            final token = await _storage.read(StorageKeys.accessToken);
+            options.headers['Authorization'] = 'Bearer $token';
+          }
           options.extra['retried'] = true;
 
           // Logout sends the refresh token in its body. The old one was

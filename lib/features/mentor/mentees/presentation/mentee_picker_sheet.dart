@@ -185,7 +185,11 @@ class _MenteePickerContent extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${m.facility.isNotEmpty ? m.facility : "Clinical Facility"} • ${m.level}',
+                                        [
+                                          if (m.facility.isNotEmpty) m.facility else 'Clinical Facility',
+                                          if (m.level.isNotEmpty) m.level,
+                                          if (m.cycleName.isNotEmpty) m.cycleName,
+                                        ].join(' • '),
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,

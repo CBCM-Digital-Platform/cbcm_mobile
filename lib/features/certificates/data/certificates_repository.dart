@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../domain/certificate.dart';
@@ -48,7 +49,7 @@ class CertificatesRepository {
       if (thematicAreaId != null && thematicAreaId > 0) query['thematic_area_id'] = thematicAreaId;
       if (status != null && status.isNotEmpty) query['status'] = status;
 
-      final res = await _dio.get('/certificates', queryParameters: query);
+      final res = await _dio.get(ApiEndpoints.certificates, queryParameters: query);
       final rawList = _extractList(res.data);
       return rawList
           .whereType<Map>()
@@ -69,7 +70,7 @@ class CertificatesRepository {
   /// Fetches a single certificate by ID.
   Future<Certificate> getById(int id) async {
     try {
-      final res = await _dio.get('/certificates/$id');
+      final res = await _dio.get(ApiEndpoints.certificate(id));
       final data = _extractMap(res.data);
       if (data == null) throw StateError('Empty response for certificate $id');
       return Certificate.fromJson(data);
@@ -87,7 +88,7 @@ class CertificatesRepository {
   }) async {
     try {
       final res = await _dio.get(
-        '/certificates/eligibility/$menteeId/$cycleId/$thematicAreaId',
+        ApiEndpoints.certificateEligibility(menteeId, cycleId, thematicAreaId),
       );
       final data = _extractMap(res.data);
       if (data != null) {
@@ -125,7 +126,7 @@ class CertificatesRepository {
       };
       if (templateId != null) body['template_id'] = templateId;
 
-      final res = await _dio.post('/certificates', data: body);
+      final res = await _dio.post(ApiEndpoints.certificates, data: body);
       final data = _extractMap(res.data);
       if (data == null) throw StateError('Empty response when issuing certificate');
       return Certificate.fromJson(data);

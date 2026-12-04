@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../../../core/network/dio_provider.dart';
 
@@ -175,7 +176,7 @@ class ModuleAccessRepository {
   /// GET /learning/modules
   Future<List<ModuleItem>> getModules() async {
     try {
-      final res = await _dio.get('/learning/modules');
+      final res = await _dio.get(ApiEndpoints.learningModules);
       final list = _extractList(res.data);
       final modules = list.map((m) => ModuleItem.fromJson(m)).toList();
       modules.sort((a, b) => a.orderNumber.compareTo(b.orderNumber));
@@ -189,7 +190,7 @@ class ModuleAccessRepository {
   /// GET /learning/modules/{id}
   Future<ModuleItem> getModuleDetails(int moduleId) async {
     try {
-      final res = await _dio.get('/learning/modules/$moduleId');
+      final res = await _dio.get(ApiEndpoints.learningModule(moduleId));
       final data = _extractData(res.data);
       return ModuleItem.fromJson(data);
     } on DioException catch (e) {
@@ -201,7 +202,7 @@ class ModuleAccessRepository {
   /// GET /learning/mentees/{menteeId}/modules
   Future<Set<int>> getMenteeAssignedModules(int menteeId) async {
     try {
-      final res = await _dio.get('/learning/mentees/$menteeId/modules');
+      final res = await _dio.get(ApiEndpoints.menteeModules(menteeId));
       final list = _extractList(res.data);
       return {
         for (final m in list)
@@ -218,7 +219,7 @@ class ModuleAccessRepository {
   Future<void> assignFullModule(int moduleId, int menteeId) async {
     try {
       await _dio.post(
-        '/learning/modules/$moduleId/assignments',
+        ApiEndpoints.moduleAssignments(moduleId),
         data: {'menteeId': menteeId},
       );
     } on DioException catch (e) {
@@ -231,7 +232,7 @@ class ModuleAccessRepository {
   Future<void> revokeFullModule(int moduleId, int menteeId) async {
     try {
       await _dio.delete(
-        '/learning/modules/$moduleId/mentees/$menteeId/assignment',
+        ApiEndpoints.menteeModuleAssignment(moduleId, menteeId),
       );
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
@@ -283,7 +284,7 @@ class ModuleAccessRepository {
   /// GET /learning/mentees/{menteeId}/resources
   Future<Set<int>> getMenteeAssignedResourceIds(int menteeId) async {
     try {
-      final res = await _dio.get('/learning/mentees/$menteeId/resources');
+      final res = await _dio.get(ApiEndpoints.menteeResources(menteeId));
       final list = _extractList(res.data);
       final assigned = <int>{};
       for (final item in list) {
@@ -312,7 +313,7 @@ class ModuleAccessRepository {
       if (moduleId != null) {
         try {
           await _dio.post(
-            '/learning/modules/$moduleId/resources/$resourceId/assignments',
+            ApiEndpoints.moduleResourceAssignments(moduleId, resourceId),
             data: {'mentee_id': menteeId},
           );
           return;
@@ -320,14 +321,14 @@ class ModuleAccessRepository {
 
         try {
           await _dio.post(
-            '/learning/modules/$moduleId/assignments',
+            ApiEndpoints.moduleAssignments(moduleId),
             data: {'menteeId': menteeId},
           );
           return;
         } catch (_) {}
       }
 
-      await _dio.post('/resources/$resourceId/mentees/$menteeId');
+      await _dio.post(ApiEndpoints.resourceMentee(resourceId, menteeId));
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
     }
@@ -339,13 +340,13 @@ class ModuleAccessRepository {
       {int? moduleId}) async {
     try {
       try {
-        await _dio.delete('/resources/$resourceId/mentees/$menteeId');
+        await _dio.delete(ApiEndpoints.resourceMentee(resourceId, menteeId));
       } catch (_) {}
 
       if (moduleId != null) {
         try {
           await _dio.delete(
-              '/learning/modules/$moduleId/mentees/$menteeId/assignment');
+              ApiEndpoints.menteeModuleAssignment(moduleId, menteeId));
         } catch (_) {}
       }
     } on DioException catch (e) {

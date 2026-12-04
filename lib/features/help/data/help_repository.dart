@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_error_mapper.dart';
 import '../domain/faq_item.dart';
 import '../domain/user_guide_item.dart';
@@ -11,7 +12,7 @@ class HelpRepository {
   Future<List<FaqItem>> getFaqs({String? category}) async {
     try {
       final res = await _dio.get(
-        '/settings/faqs',
+        ApiEndpoints.settingsFaqs,
         queryParameters: {
           'limit': 100,
           if (category != null && category.trim().isNotEmpty) 'category': category,
@@ -33,7 +34,7 @@ class HelpRepository {
   Future<List<UserGuideItem>> getGuides() async {
     try {
       final res = await _dio.get(
-        '/settings/guides',
+        ApiEndpoints.settingsGuides,
         queryParameters: {'limit': 100},
       );
       final raw = res.data;

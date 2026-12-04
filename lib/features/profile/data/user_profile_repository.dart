@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_error_mapper.dart';
 import '../../../core/network/dio_provider.dart';
 import '../../auth/presentation/current_role_provider.dart';
@@ -39,9 +40,9 @@ class UserProfileRepository {
 
   Future<UserProfileData> load() async {
     try {
-      final meFuture = _dio.get('/users/me');
+      final meFuture = _dio.get(ApiEndpoints.me);
       final prefsFuture = _dio
-          .get('/users/me/preferences')
+          .get(ApiEndpoints.mePreferences)
           .then<Map<String, dynamic>>((r) => _data(r.data))
           .catchError((_) => <String, dynamic>{});
 
@@ -73,7 +74,7 @@ class UserProfileRepository {
     required String qualification,
   }) async {
     try {
-      await _dio.patch('/users/me', data: {
+      await _dio.patch(ApiEndpoints.me, data: {
         'full_name': fullName,
         if (phone.isNotEmpty) 'phone': phone,
         if (qualification.isNotEmpty) 'highest_qualification': qualification,
@@ -89,7 +90,7 @@ class UserProfileRepository {
     required String theme,
   }) async {
     try {
-      await _dio.patch('/users/me/preferences', data: {
+      await _dio.patch(ApiEndpoints.mePreferences, data: {
         'language': language,
         'theme': theme,
         'notifications_enabled': enabled,

@@ -1,79 +1,62 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import '../../../../core/network/api_endpoints.dart';
+import '../../../../core/network/dio_error_mapper.dart';
 import '../domain/learning_resource.dart';
 import '../domain/resource_repository.dart';
 
 class DioResourceRepository implements ResourceRepository {
-  const DioResourceRepository(this._dio);
+  const DioResourceRepository(this._dio, {this.isMentor = false});
 
   final Dio _dio;
+  final bool isMentor;
 
   @override
   Future<List<LearningResource>> getResources() async {
-    // 1. Try mentee personal resource assignments first (/learning/my/resources)
-    try {
-      final myRes = await _dio.get('/learning/my/resources');
-      final myRaw = myRes.data;
-      final myList = myRaw is Map && myRaw['data'] is List
-          ? myRaw['data'] as List
-          : (myRaw is List ? myRaw : const []);
-      if (myList.isNotEmpty) {
-        return myList
-            .whereType<Map>()
-            .map((item) => _fromResourceJson(Map<String, dynamic>.from(item)))
-            .toList();
-      }
-    } on DioException catch (e) {
-      debugPrint('[RESOURCES] /learning/my/resources: ${e.message}');
-    }
+    if (isMentor) {
+      // Mentor access: fetch catalog resources directly
+      try {
+        final res = await _dio.get(
+          ApiEndpoints.resources,
+          queryParameters: {'limit': 100},
+        );
+        final raw = res.data;
+        final list = raw is Map && raw['data'] is List
+            ? raw['data'] as List
+            : (raw is List ? raw : const []);
 
-    try {
-      // 2. Try standard /resources endpoint (catalog or mentor access)
-      final res = await _dio.get(
-        '/resources',
-        queryParameters: {'limit': 100},
-      );
-      final raw = res.data;
-      final list = raw is Map && raw['data'] is List
-          ? raw['data'] as List
-          : (raw is List ? raw : const []);
-
-      if (list.isNotEmpty) {
         return list
             .whereType<Map>()
             .map((item) => _fromResourceJson(Map<String, dynamic>.from(item)))
             .toList();
+      } on DioException catch (e) {
+        throw apiExceptionFromDio(e);
       }
+    } else {
+      // Mentee access: fetch mentee's personally assigned resources
+      try {
+        final myRes = await _dio.get(ApiEndpoints.menteeMyResources);
+        final myRaw = myRes.data;
+        final myList = myRaw is Map && myRaw['data'] is List
+            ? myRaw['data'] as List
+            : (myRaw is List ? myRaw : const []);
 
-      // 3. If empty, check /hierarchical-resources
-      final hRes = await _dio.get(
-        '/hierarchical-resources',
-        queryParameters: {'limit': 100},
-      );
-      final hRaw = hRes.data;
-      final hList = hRaw is Map && hRaw['data'] is List
-          ? hRaw['data'] as List
-          : (hRaw is List ? hRaw : const []);
-
-      if (hList.isNotEmpty) {
-        return hList
+        return myList
             .whereType<Map>()
-            .map((item) => _fromHierarchicalJson(Map<String, dynamic>.from(item)))
+            .map((item) => _fromResourceJson(Map<String, dynamic>.from(item)))
             .toList();
+      } on DioException catch (e) {
+        throw apiExceptionFromDio(e);
       }
-
-      // Return empty list if no resources from backend
-      return const <LearningResource>[];
-    } on DioException catch (e) {
-      debugPrint('[RESOURCES] Backend error: ${e.message}.');
-      return const <LearningResource>[];
     }
   }
 
   @override
   Future<LearningResource?> getResource(String id) async {
     try {
-      final res = await _dio.get('/resources/$id');
+      final intId = int.tryParse(id);
+      final res = await _dio.get(
+        intId != null ? ApiEndpoints.resource(intId) : '/resources/$id',
+      );
       final raw = res.data;
       final map = raw is Map && raw['data'] is Map
           ? raw['data'] as Map
@@ -81,35 +64,81 @@ class DioResourceRepository implements ResourceRepository {
       if (map != null) {
         return _fromResourceJson(Map<String, dynamic>.from(map));
       }
-    } on DioException catch (_) {
-      try {
-        final hRes = await _dio.get('/hierarchical-resources/$id');
-        final hRaw = hRes.data;
-        final hMap = hRaw is Map && hRaw['data'] is Map
-            ? hRaw['data'] as Map
-            : (hRaw is Map ? hRaw : null);
-        if (hMap != null) {
-          return _fromHierarchicalJson(Map<String, dynamic>.from(hMap));
-        }
-      } catch (_) {}
-    }
-
-    final all = await getResources();
-    for (final r in all) {
-      if (r.id == id) return r;
+    } on DioException catch (e) {
+      throw apiExceptionFromDio(e);
     }
     return null;
   }
 
   @override
-  Future<void> assignToMentee(int menteeId, Set<String> resourceIds) async {
+  Future<void> assignToMentee(int menteeId, Set<String> resourceIds,
+      {int? moduleId, Map<String, int?>? moduleIds}) async {
     for (final rId in resourceIds) {
       final intId = int.tryParse(rId);
       if (intId == null) continue;
+      final modId = moduleIds?[rId] ?? moduleId;
+
+      // 1. Try module resource assignment if moduleId is known
+      if (modId != null) {
+        try {
+          await _dio.post(
+            ApiEndpoints.moduleResourceAssignments(modId, intId),
+            data: {'mentee_id': menteeId},
+          );
+          continue;
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 404 && e.response?.statusCode != 405) {
+            throw apiExceptionFromDio(e);
+          }
+        }
+      }
+
+      // 2. Direct assignment endpoint: POST /resources/{id}/mentees/{menteeId}
       try {
-        await _dio.post('/resources/$intId/mentees/$menteeId');
+        await _dio.post(ApiEndpoints.resourceMentee(intId, menteeId));
       } on DioException catch (e) {
-        debugPrint('[ASSIGN] assign resource $intId to mentee $menteeId: ${e.message}');
+        // If direct endpoint gave 404 and we don't have moduleId yet, inspect resource to find moduleId
+        if (e.response?.statusCode == 404 && modId == null) {
+          try {
+            final rRes = await _dio.get(ApiEndpoints.resource(intId));
+            final rData = rRes.data is Map ? (rRes.data['data'] ?? rRes.data) : null;
+            final discModId = (rData is Map
+                ? (rData['moduleId'] ??
+                    rData['module_id'] ??
+                    (rData['module'] is Map ? rData['module']['id'] : null))
+                : null) as num?;
+            if (discModId != null) {
+              await _dio.post(
+                ApiEndpoints.moduleResourceAssignments(discModId.toInt(), intId),
+                data: {'mentee_id': menteeId},
+              );
+              continue;
+            }
+          } catch (_) {}
+        }
+        throw apiExceptionFromDio(e);
+      }
+    }
+  }
+
+  @override
+  Future<void> revokeFromMentee(int menteeId, Set<String> resourceIds,
+      {int? moduleId, Map<String, int?>? moduleIds}) async {
+    for (final rId in resourceIds) {
+      final intId = int.tryParse(rId);
+      if (intId == null) continue;
+      final modId = moduleIds?[rId] ?? moduleId;
+
+      try {
+        await _dio.delete(ApiEndpoints.resourceMentee(intId, menteeId));
+      } on DioException catch (e) {
+        if (modId != null && e.response?.statusCode == 404) {
+          try {
+            await _dio.delete(ApiEndpoints.menteeModuleAssignment(modId, menteeId));
+            continue;
+          } catch (_) {}
+        }
+        throw apiExceptionFromDio(e);
       }
     }
   }
@@ -127,13 +156,27 @@ class DioResourceRepository implements ResourceRepository {
     final title = (j['title'] ?? 'Learning Resource').toString();
     final type = _parseType(j['type']);
 
-    final category = j['thematicArea'] is Map
-        ? (j['thematicArea']['name'] ?? 'General').toString()
-        : (j['thematic_area'] is Map
-            ? (j['thematic_area']['name'] ?? 'General').toString()
-            : (j['module'] is Map
-                ? (j['module']['title'] ?? 'General').toString()
-                : (j['category'] ?? 'General').toString()));
+    final thematic = j['thematicArea'] is Map
+        ? j['thematicArea'] as Map
+        : (j['thematic_area'] is Map ? j['thematic_area'] as Map : null);
+
+    final thematicAreaId =
+        (j['thematicAreaId'] ?? j['thematic_area_id'] ?? thematic?['id'] as num?)
+            ?.toInt();
+    final thematicAreaName =
+        (thematic?['name'] ?? thematic?['title'] ?? '').toString();
+
+    final category = thematicAreaName.isNotEmpty
+        ? thematicAreaName
+        : (j['module'] is Map
+            ? (j['module']['title'] ?? 'General').toString()
+            : (j['category'] ?? 'General').toString());
+
+    final rawCategory = (j['category'] ?? '').toString();
+    final moduleId =
+        (j['moduleId'] ?? j['module_id'] ?? (j['module'] is Map ? j['module']['id'] : null) as num?)
+            ?.toInt();
+    final isRequired = j['isRequired'] == true || j['is_required'] == true;
 
     final fileMap = j['file'] is Map ? j['file'] as Map : null;
     final sizeBytes = (fileMap?['sizeBytes'] ??
@@ -149,7 +192,9 @@ class DioResourceRepository implements ResourceRepository {
     final directUrl = j['url']?.toString();
     final downloadUrl = (directUrl != null && directUrl.trim().isNotEmpty)
         ? directUrl
-        : '/resources/$id/content';
+        : (int.tryParse(id) != null
+            ? ApiEndpoints.resourceContent(int.parse(id))
+            : '/resources/$id/content');
 
     return LearningResource(
       id: id,
@@ -159,30 +204,11 @@ class DioResourceRepository implements ResourceRepository {
       sizeBytes: sizeBytes.toInt(),
       description: desc,
       downloadUrl: downloadUrl,
-    );
-  }
-
-  LearningResource _fromHierarchicalJson(Map<String, dynamic> j) {
-    final id = (j['id'] ?? '').toString();
-    final title = (j['title'] ?? '').toString();
-    final type = _parseType(j['type']);
-    final desc = (j['description'] ?? '').toString();
-
-    final uploadedFile = j['uploadedFile'] is Map ? j['uploadedFile'] as Map : null;
-    final sizeBytes = (uploadedFile?['size_bytes'] ??
-            j['file_size_bytes'] ??
-            0) as num;
-
-    final downloadUrl = '/hierarchical-resources/$id/content';
-
-    return LearningResource(
-      id: id,
-      title: title,
-      type: type,
-      category: 'Clinical Protocols',
-      sizeBytes: sizeBytes.toInt(),
-      description: desc,
-      downloadUrl: downloadUrl,
+      thematicAreaId: thematicAreaId,
+      thematicAreaName: thematicAreaName,
+      rawCategory: rawCategory,
+      moduleId: moduleId,
+      isRequired: isRequired,
     );
   }
 

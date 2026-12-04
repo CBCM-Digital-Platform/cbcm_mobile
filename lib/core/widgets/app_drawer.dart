@@ -208,6 +208,12 @@ class AppDrawer extends ConsumerWidget {
                               builder: (_) => LearningAccessPage(
                                 picked.id,
                                 picked.fullName,
+                                thematicAreaId: picked.thematicAreaId,
+                                thematicAreaName: picked.thematicAreaName,
+                                cycleId: picked.cycleId,
+                                cycleName: picked.cycleName,
+                                facilityId: picked.facilityId,
+                                assignmentId: picked.assignmentId,
                               ),
                             ),
                           );
