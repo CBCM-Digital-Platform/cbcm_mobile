@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/widgets/app_button.dart';
 import '../../routing/app_routes.dart';
+import 'news_page.dart';
 
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
@@ -29,7 +30,7 @@ class WelcomePage extends StatelessWidget {
                   ),
                   TextButton(
                     onPressed: () => context.go(AppRoutes.login),
-                    child: Text(
+                    child: const Text(
                       'Login',
                       style: TextStyle(
                         color: AppColors.primary,
@@ -105,9 +106,11 @@ class WelcomePage extends StatelessWidget {
                             label: 'Learn More',
                             variant: AppButtonVariant.secondary,
                             shape: const StadiumBorder(),
-                            onPressed: () {
-                              // TODO: link to an About/Learn More page once content exists
-                            },
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const NewsPage(),
+                              ),
+                            ),
                           ),
                         ],
                       ),
