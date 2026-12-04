@@ -9,6 +9,259 @@ import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/storage/secure_storage_provider.dart';
 import '../domain/assessment.dart';
 
+class AssessmentPassingRule {
+  const AssessmentPassingRule({
+    required this.id,
+    this.cycleId,
+    this.thematicAreaId,
+    required this.preTestThreshold,
+    required this.postTestThreshold,
+    required this.practicalThreshold,
+    required this.isActive,
+  });
+
+  final int id;
+  final int? cycleId;
+  final int? thematicAreaId;
+  final double preTestThreshold;
+  final double postTestThreshold;
+  final double practicalThreshold;
+  final bool isActive;
+
+  factory AssessmentPassingRule.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
+    double asDouble(Object? v) =>
+        (v == null ? null : double.tryParse('$v')) ?? 0.0;
+    return AssessmentPassingRule(
+      id: asInt(json['id']) ?? 0,
+      cycleId: asInt(json['cycle_id'] ?? json['cycleId']),
+      thematicAreaId:
+          asInt(json['thematic_area_id'] ?? json['thematicAreaId']),
+      preTestThreshold:
+          asDouble(json['pre_test_threshold'] ?? json['preTestThreshold']),
+      postTestThreshold:
+          asDouble(json['post_test_threshold'] ?? json['postTestThreshold']),
+      practicalThreshold:
+          asDouble(json['practical_threshold'] ?? json['practicalThreshold']),
+      isActive: (json['is_active'] ?? json['isActive'] ?? true) == true,
+    );
+  }
+}
+
+class AssessmentComponentEligibility {
+  const AssessmentComponentEligibility({
+    this.score,
+    this.minimumScore,
+    required this.status,
+    required this.informational,
+    required this.requiredForCertificate,
+    this.quizId,
+    this.quizAttemptId,
+    this.checklistId,
+    this.checklistVersion,
+  });
+
+  final double? score;
+  final double? minimumScore;
+  final String status;
+  final bool informational;
+  final bool requiredForCertificate;
+  final int? quizId;
+  final int? quizAttemptId;
+  final int? checklistId;
+  final int? checklistVersion;
+
+  factory AssessmentComponentEligibility.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
+    double? asDouble(Object? v) => v == null ? null : double.tryParse('$v');
+    return AssessmentComponentEligibility(
+      score: asDouble(json['score']),
+      minimumScore: asDouble(json['minimum_score'] ?? json['minimumScore']),
+      status: (json['status'] ?? 'pending').toString(),
+      informational: json['informational'] == true,
+      requiredForCertificate:
+          (json['required_for_certificate'] ?? json['requiredForCertificate']) ==
+              true,
+      quizId: asInt(json['quiz_id'] ?? json['quizId']),
+      quizAttemptId: asInt(json['quiz_attempt_id'] ?? json['quizAttemptId']),
+      checklistId: asInt(json['checklist_id'] ?? json['checklistId']),
+      checklistVersion:
+          asInt(json['checklist_version'] ?? json['checklistVersion']),
+    );
+  }
+}
+
+class PassingRuleSummary {
+  const PassingRuleSummary({
+    required this.id,
+    this.cycleId,
+    this.thematicAreaId,
+    this.preTestThreshold,
+    this.postTestThreshold,
+    this.practicalThreshold,
+  });
+
+  final int id;
+  final int? cycleId;
+  final int? thematicAreaId;
+  final double? preTestThreshold;
+  final double? postTestThreshold;
+  final double? practicalThreshold;
+
+  factory PassingRuleSummary.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
+    double? asDouble(Object? v) => v == null ? null : double.tryParse('$v');
+    return PassingRuleSummary(
+      id: asInt(json['id']) ?? 0,
+      cycleId: asInt(json['cycle_id'] ?? json['cycleId']),
+      thematicAreaId:
+          asInt(json['thematic_area_id'] ?? json['thematicAreaId']),
+      preTestThreshold:
+          asDouble(json['pre_test_threshold'] ?? json['preTestThreshold']),
+      postTestThreshold:
+          asDouble(json['post_test_threshold'] ?? json['postTestThreshold']),
+      practicalThreshold:
+          asDouble(json['practical_threshold'] ?? json['practicalThreshold']),
+    );
+  }
+}
+
+class AssessmentCertificateEligibility {
+  const AssessmentCertificateEligibility({
+    required this.menteeId,
+    required this.assessmentId,
+    required this.eligibilityStatus,
+    required this.eligibleForCertificate,
+    this.preTest,
+    this.postTest,
+    this.practical,
+    this.passingRule,
+    required this.unmetRequirements,
+    required this.lifecycleState,
+    required this.prerequisitesMet,
+  });
+
+  final int menteeId;
+  final int assessmentId;
+  final String eligibilityStatus;
+  final bool eligibleForCertificate;
+  final AssessmentComponentEligibility? preTest;
+  final AssessmentComponentEligibility? postTest;
+  final AssessmentComponentEligibility? practical;
+  final PassingRuleSummary? passingRule;
+  final List<String> unmetRequirements;
+  final String lifecycleState;
+  final bool prerequisitesMet;
+
+  factory AssessmentCertificateEligibility.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
+    final components = json['components'] is Map
+        ? Map<String, dynamic>.from(json['components'] as Map)
+        : const <String, dynamic>{};
+    AssessmentComponentEligibility? parseComp(String snake, String camel) {
+      final raw = components[snake] ?? components[camel];
+      if (raw is Map) {
+        return AssessmentComponentEligibility.fromJson(
+          Map<String, dynamic>.from(raw),
+        );
+      }
+      return null;
+    }
+
+    final rawRule = json['passing_rule'] ?? json['passingRule'];
+    final rawUnmet =
+        json['unmet_requirements'] ?? json['unmetRequirements'] ?? const [];
+
+    return AssessmentCertificateEligibility(
+      menteeId: asInt(json['mentee_id'] ?? json['menteeId']) ?? 0,
+      assessmentId: asInt(json['assessment_id'] ?? json['assessmentId']) ?? 0,
+      eligibilityStatus:
+          (json['eligibility_status'] ?? json['eligibilityStatus'] ?? 'pending')
+              .toString(),
+      eligibleForCertificate:
+          (json['eligible_for_certificate'] ?? json['eligibleForCertificate']) ==
+              true,
+      preTest: parseComp('pre_test', 'preTest'),
+      postTest: parseComp('post_test', 'postTest'),
+      practical: parseComp('practical', 'practical'),
+      passingRule: rawRule is Map
+          ? PassingRuleSummary.fromJson(Map<String, dynamic>.from(rawRule))
+          : null,
+      unmetRequirements: [
+        if (rawUnmet is List)
+          for (final item in rawUnmet) item.toString(),
+      ],
+      lifecycleState:
+          (json['lifecycle_state'] ?? json['lifecycleState'] ?? 'draft')
+              .toString(),
+      prerequisitesMet:
+          (json['prerequisites_met'] ?? json['prerequisitesMet']) == true,
+    );
+  }
+}
+
+class QuizSyncResult {
+  const QuizSyncResult({
+    required this.synced,
+    required this.stage,
+    this.score,
+    this.passed,
+    this.quizId,
+    this.quizAttemptId,
+    this.attemptNumber,
+    this.completedAt,
+    this.reason,
+  });
+
+  final bool synced;
+  final String stage;
+  final double? score;
+  final bool? passed;
+  final int? quizId;
+  final int? quizAttemptId;
+  final int? attemptNumber;
+  final DateTime? completedAt;
+  final String? reason;
+
+  factory QuizSyncResult.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
+    double? asDouble(Object? v) => v == null ? null : double.tryParse('$v');
+    return QuizSyncResult(
+      synced: json['synced'] == true,
+      stage: (json['stage'] ?? '').toString(),
+      score: asDouble(json['score']),
+      passed: json['passed'] is bool ? json['passed'] as bool : null,
+      quizId: asInt(json['quiz_id'] ?? json['quizId']),
+      quizAttemptId: asInt(json['quiz_attempt_id'] ?? json['quizAttemptId']),
+      attemptNumber: asInt(json['attempt_number'] ?? json['attemptNumber']),
+      completedAt: DateTime.tryParse(
+        (json['completed_at'] ?? json['completedAt'] ?? '').toString(),
+      ),
+      reason: json['reason']?.toString(),
+    );
+  }
+}
+
+class PracticalChecklistQuery {
+  const PracticalChecklistQuery({
+    required this.assessmentId,
+    this.procedure,
+  });
+
+  final int assessmentId;
+  final String? procedure;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PracticalChecklistQuery &&
+          assessmentId == other.assessmentId &&
+          procedure == other.procedure;
+
+  @override
+  int get hashCode => Object.hash(assessmentId, procedure);
+}
+
 class AssessmentsRepository {
   AssessmentsRepository(this._dio, this._storage);
 
@@ -92,18 +345,28 @@ class AssessmentsRepository {
 
   /// Lists assessments with optional filters, merging remote assessments with locally stored records.
   Future<List<Assessment>> list({
+    int? page,
+    int limit = 50,
     int? menteeId,
     int? mentorId,
+    int? facilityId,
     int? cycleId,
+    int? thematicAreaId,
     String? status,
   }) async {
     final remoteList = <Assessment>[];
     try {
-      final query = <String, dynamic>{'limit': 50};
-      if (menteeId != null && menteeId > 0) query['mentee_id'] = menteeId;
-      if (mentorId != null && mentorId > 0) query['mentor_id'] = mentorId;
-      if (cycleId != null && cycleId > 0) query['cycle_id'] = cycleId;
-      if (status != null && status.isNotEmpty) query['status'] = status;
+      final query = <String, dynamic>{
+        'page': ?page,
+        'limit': limit,
+        if (menteeId != null && menteeId > 0) 'mentee_id': menteeId,
+        if (mentorId != null && mentorId > 0) 'mentor_id': mentorId,
+        if (facilityId != null && facilityId > 0) 'facility_id': facilityId,
+        if (cycleId != null && cycleId > 0) 'cycle_id': cycleId,
+        if (thematicAreaId != null && thematicAreaId > 0)
+          'thematic_area_id': thematicAreaId,
+        if (status != null && status.isNotEmpty) 'status': status,
+      };
 
       final res = await _dio.get(ApiEndpoints.assessments, queryParameters: query);
       final rawList = _extractList(res.data);
@@ -177,6 +440,286 @@ class AssessmentsRepository {
     }
   }
 
+  /// Sets manually recorded pre-test rubric scores (manual fallback).
+  /// POST /api/v1/assessments/{id}/pre-test-scores
+  Future<void> setPreTestScores(
+    int assessmentId,
+    List<AssessmentCriterionScore> scores,
+  ) async {
+    try {
+      await _dio.post(
+        ApiEndpoints.assessmentPreTestScores(assessmentId),
+        data: {
+          'scores': scores.map((c) => c.toJson()).toList(),
+        },
+      );
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] setPreTestScores failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  Future<QuizSyncResult> _syncQuizStage(
+    String path,
+    String defaultStage,
+    String label,
+  ) async {
+    try {
+      final res = await _dio.post(path);
+      final data = _extractMap(res.data);
+      if (data != null) return QuizSyncResult.fromJson(data);
+      return QuizSyncResult(synced: false, stage: defaultStage);
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] $label failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Synchronizes the pre-test result from the latest valid completed PRETEST quiz attempt.
+  /// POST /api/v1/assessments/{id}/sync-pre-test
+  Future<QuizSyncResult> syncPreTest(int assessmentId) => _syncQuizStage(
+        ApiEndpoints.assessmentSyncPreTest(assessmentId),
+        'PRETEST',
+        'syncPreTest',
+      );
+
+  /// Synchronizes the post-test result from the latest valid completed POST_TEST quiz attempt.
+  /// POST /api/v1/assessments/{id}/sync-post-test
+  Future<QuizSyncResult> syncPostTest(int assessmentId) => _syncQuizStage(
+        ApiEndpoints.assessmentSyncPostTest(assessmentId),
+        'POST_TEST',
+        'syncPostTest',
+      );
+
+  /// GET /api/v1/assessment-passing-rules
+  Future<List<AssessmentPassingRule>> listPassingRules() async {
+    try {
+      final res = await _dio.get(ApiEndpoints.assessmentPassingRules);
+      return [
+        for (final m in _extractList(res.data))
+          if (m is Map)
+            AssessmentPassingRule.fromJson(Map<String, dynamic>.from(m)),
+      ];
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] listPassingRules failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// POST /api/v1/assessment-passing-rules
+  Future<AssessmentPassingRule> createPassingRule({
+    int? cycleId,
+    int? thematicAreaId,
+    required double preTestThreshold,
+    required double postTestThreshold,
+    required double practicalThreshold,
+    bool isActive = true,
+  }) async {
+    try {
+      final res = await _dio.post(
+        ApiEndpoints.assessmentPassingRules,
+        data: {
+          'cycle_id': ?cycleId,
+          'thematic_area_id': ?thematicAreaId,
+          'pre_test_threshold': preTestThreshold,
+          'post_test_threshold': postTestThreshold,
+          'practical_threshold': practicalThreshold,
+          'is_active': isActive,
+        },
+      );
+      final data = _extractMap(res.data);
+      if (data != null) return AssessmentPassingRule.fromJson(data);
+      throw StateError('Empty response from createPassingRule');
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] createPassingRule failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// GET /api/v1/assessment-passing-rules/{id}
+  Future<AssessmentPassingRule> getPassingRule(int id) async {
+    try {
+      final res = await _dio.get(ApiEndpoints.assessmentPassingRule(id));
+      final data = _extractMap(res.data);
+      if (data != null) return AssessmentPassingRule.fromJson(data);
+      throw StateError('Empty response for passing rule $id');
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] getPassingRule failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// PATCH /api/v1/assessment-passing-rules/{id}
+  Future<AssessmentPassingRule> updatePassingRule(
+    int id, {
+    int? cycleId,
+    int? thematicAreaId,
+    double? preTestThreshold,
+    double? postTestThreshold,
+    double? practicalThreshold,
+    bool? isActive,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'cycle_id': ?cycleId,
+        'thematic_area_id': ?thematicAreaId,
+        'pre_test_threshold': ?preTestThreshold,
+        'post_test_threshold': ?postTestThreshold,
+        'practical_threshold': ?practicalThreshold,
+        'is_active': ?isActive,
+      };
+      final res = await _dio.patch(
+        ApiEndpoints.assessmentPassingRule(id),
+        data: body,
+      );
+      final data = _extractMap(res.data);
+      if (data != null) return AssessmentPassingRule.fromJson(data);
+      return await getPassingRule(id);
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] updatePassingRule failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Returns pre-test, post-test, and practical certificate eligibility details.
+  /// GET /api/v1/assessments/{id}/certificate-eligibility
+  Future<AssessmentCertificateEligibility> getCertificateEligibility(
+    int assessmentId,
+  ) async {
+    try {
+      final res = await _dio.get(
+        ApiEndpoints.assessmentCertificateEligibility(assessmentId),
+      );
+      final data = _extractMap(res.data);
+      if (data != null) {
+        return AssessmentCertificateEligibility.fromJson(data);
+      }
+      throw StateError(
+        'Empty response for certificate eligibility ($assessmentId)',
+      );
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] getCertificateEligibility failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Submits or saves a draft practical checklist evaluation for an assessment.
+  /// POST /api/v1/assessments/{id}/practical-evaluation
+  Future<Assessment> submitPracticalEvaluation(
+    int assessmentId, {
+    int? checklistId,
+    required List<Map<String, dynamic>> responses,
+    bool submit = false,
+    int? practicalScore,
+    String? notes,
+    Map<String, dynamic>? payload,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        ...?payload,
+        'checklist_id': ?checklistId,
+        'responses': responses,
+        'submit': submit,
+        'practical_score': ?practicalScore,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      };
+      final res = await _dio.post(
+        ApiEndpoints.assessmentPracticalEvaluation(assessmentId),
+        data: body,
+      );
+      final data = _extractMap(res.data);
+      if (data != null) return Assessment.fromJson(data);
+      return await getById(assessmentId);
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] submitPracticalEvaluation failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Returns published practical checklist templates applicable to the assessment's thematic area.
+  /// GET /api/v1/assessments/{id}/practical-checklist
+  Future<List<Map<String, dynamic>>> getPracticalChecklists(
+    int assessmentId, {
+    String? procedure,
+  }) async {
+    try {
+      final query = <String, dynamic>{
+        if (procedure != null && procedure.isNotEmpty) 'procedure': procedure,
+      };
+      final res = await _dio.get(
+        ApiEndpoints.assessmentPracticalChecklist(assessmentId),
+        queryParameters: query.isEmpty ? null : query,
+      );
+      return [
+        for (final m in _extractList(res.data))
+          if (m is Map) Map<String, dynamic>.from(m),
+      ];
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] getPracticalChecklists failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Records the practical assessment result (1-5 scale).
+  /// POST /api/v1/assessments/{id}/practical-result
+  Future<Assessment> setPracticalResult(
+    int assessmentId, {
+    required int score,
+    String? feedback,
+    String? notes,
+    Map<String, dynamic>? payload,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        ...?payload,
+        'practical_score': score,
+        'score': score,
+        if (feedback != null && feedback.isNotEmpty) 'feedback': feedback,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      };
+      final res = await _dio.post(
+        ApiEndpoints.assessmentPracticalResult(assessmentId),
+        data: body,
+      );
+      final data = _extractMap(res.data);
+      if (data != null) return Assessment.fromJson(data);
+      return await getById(assessmentId);
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] setPracticalResult failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Adds evidence (file reference) to an assessment.
+  /// POST /api/v1/assessments/{id}/evidence
+  Future<Map<String, dynamic>> addEvidence(
+    int assessmentId, {
+    String? fileUrl,
+    String? fileName,
+    String? fileType,
+    String? description,
+    Map<String, dynamic>? payload,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        ...?payload,
+        if (fileUrl != null && fileUrl.isNotEmpty) 'file_url': fileUrl,
+        if (fileName != null && fileName.isNotEmpty) 'file_name': fileName,
+        if (fileType != null && fileType.isNotEmpty) 'file_type': fileType,
+        if (description != null && description.isNotEmpty)
+          'description': description,
+      };
+      final res = await _dio.post(
+        ApiEndpoints.assessmentEvidence(assessmentId),
+        data: body,
+      );
+      return _extractMap(res.data) ?? const {};
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] addEvidence failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
   /// Sets checklist items for an assessment.
   Future<void> setChecklistItems(
     int assessmentId,
@@ -204,6 +747,23 @@ class AssessmentsRepository {
       );
     } on DioException catch (e) {
       debugPrint('[AssessmentsRepository] setTheoryScore failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Sets the post-test score manually (manual fallback).
+  /// POST /api/v1/assessments/{id}/post-test-score
+  Future<void> setPostTestScore(
+    int assessmentId,
+    double postTestScore,
+  ) async {
+    try {
+      await _dio.post(
+        ApiEndpoints.assessmentPostTestScore(assessmentId),
+        data: {'post_test_score': postTestScore},
+      );
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] setPostTestScore failed: ${e.response?.data ?? e.message}');
       throw apiExceptionFromDio(e);
     }
   }
@@ -236,6 +796,33 @@ class AssessmentsRepository {
       return await getById(assessmentId);
     } on DioException catch (e) {
       debugPrint('[AssessmentsRepository] finalize failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Reviews a finalized assessment (Admins only).
+  /// POST /api/v1/assessments/{id}/review
+  Future<Assessment> review(
+    int assessmentId, {
+    String? feedback,
+    String? notes,
+    Map<String, dynamic>? payload,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        ...?payload,
+        if (feedback != null && feedback.isNotEmpty) 'feedback': feedback,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      };
+      final res = await _dio.post(
+        ApiEndpoints.assessmentReview(assessmentId),
+        data: body.isEmpty ? null : body,
+      );
+      final data = _extractMap(res.data);
+      if (data != null) return Assessment.fromJson(data);
+      return await getById(assessmentId);
+    } on DioException catch (e) {
+      debugPrint('[AssessmentsRepository] review failed: ${e.response?.data ?? e.message}');
       throw apiExceptionFromDio(e);
     }
   }
@@ -391,4 +978,26 @@ final assessmentDetailProvider =
     FutureProvider.autoDispose.family<Assessment, int>((ref, id) {
   final repo = ref.watch(assessmentsRepositoryProvider);
   return repo.getById(id);
+});
+
+final practicalChecklistsProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, PracticalChecklistQuery>((ref, q) {
+  final repo = ref.watch(assessmentsRepositoryProvider);
+  return repo.getPracticalChecklists(q.assessmentId, procedure: q.procedure);
+});
+
+final assessmentCertificateEligibilityProvider = FutureProvider.autoDispose
+    .family<AssessmentCertificateEligibility, int>((ref, assessmentId) {
+  final repo = ref.watch(assessmentsRepositoryProvider);
+  return repo.getCertificateEligibility(assessmentId);
+});
+
+final assessmentPassingRulesProvider =
+    FutureProvider.autoDispose<List<AssessmentPassingRule>>((ref) {
+  return ref.watch(assessmentsRepositoryProvider).listPassingRules();
+});
+
+final assessmentPassingRuleProvider =
+    FutureProvider.autoDispose.family<AssessmentPassingRule, int>((ref, id) {
+  return ref.watch(assessmentsRepositoryProvider).getPassingRule(id);
 });

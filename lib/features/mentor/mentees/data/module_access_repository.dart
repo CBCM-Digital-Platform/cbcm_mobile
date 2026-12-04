@@ -172,11 +172,25 @@ class ModuleAccessRepository {
     return const {};
   }
 
-  /// List available modules for mentor.
+  /// List available modules for the authenticated user.
   /// GET /learning/modules
-  Future<List<ModuleItem>> getModules() async {
+  Future<List<ModuleItem>> getModules({
+    String? status,
+    int? thematicAreaId,
+    bool? publishedOnly,
+    bool? authorizedOnly,
+  }) async {
     try {
-      final res = await _dio.get(ApiEndpoints.learningModules);
+      final query = <String, dynamic>{
+        if (status != null && status.isNotEmpty) 'status': status,
+        'thematicAreaId': ?thematicAreaId,
+        'publishedOnly': ?publishedOnly,
+        'authorizedOnly': ?authorizedOnly,
+      };
+      final res = await _dio.get(
+        ApiEndpoints.learningModules,
+        queryParameters: query.isEmpty ? null : query,
+      );
       final list = _extractList(res.data);
       final modules = list.map((m) => ModuleItem.fromJson(m)).toList();
       modules.sort((a, b) => a.orderNumber.compareTo(b.orderNumber));

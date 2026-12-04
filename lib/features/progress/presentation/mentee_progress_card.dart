@@ -73,15 +73,68 @@ class MenteeProgressCard extends ConsumerWidget {
                     color: AppColors.primary,
                   ),
                 ),
-                if (c.level.isNotEmpty)
+                if (c.level.isNotEmpty || c.recordedAt != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '${c.level[0].toUpperCase()}${c.level.substring(1)}',
-                      style: TextStyle(fontSize: 11, color: mutedColor),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (c.level.isNotEmpty)
+                          Text(
+                            '${c.level[0].toUpperCase()}${c.level.substring(1)}',
+                            style: TextStyle(fontSize: 11, color: mutedColor),
+                          ),
+                        if (c.recordedAt != null)
+                          Text(
+                            '${c.recordedAt!.day}/${c.recordedAt!.month}/${c.recordedAt!.year}',
+                            style: TextStyle(fontSize: 11, color: mutedColor),
+                          ),
+                      ],
                     ),
                   ),
                 const SizedBox(height: 10),
+              ],
+              if (p.snapshots.isNotEmpty) ...[
+                const Divider(height: 16),
+                Text(
+                  'Knowledge Snapshots (${p.snapshots.length})',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final s in p.snapshots.reversed.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            names[s.thematicAreaId] ??
+                                'Area #${s.thematicAreaId}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: mutedColor),
+                          ),
+                        ),
+                        if (s.recordedAt != null) ...[
+                          Text(
+                            '${s.recordedAt!.day}/${s.recordedAt!.month}/${s.recordedAt!.year}',
+                            style: TextStyle(fontSize: 11, color: mutedColor),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          '${s.score.round()}%',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ],
           );

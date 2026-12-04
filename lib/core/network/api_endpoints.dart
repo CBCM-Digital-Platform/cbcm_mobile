@@ -94,16 +94,28 @@ class ApiEndpoints {
   static String assessmentReview(int id) => '/assessments/$id/review';
   static String assessmentCriteriaScores(int id) =>
       '/assessments/$id/criteria-scores';
+  static String assessmentPreTestScores(int id) =>
+      '/assessments/$id/pre-test-scores';
   static String assessmentTheoryScore(int id) =>
       '/assessments/$id/theory-score';
+  static String assessmentPostTestScore(int id) =>
+      '/assessments/$id/post-test-score';
   static String assessmentChecklistItems(int id) =>
       '/assessments/$id/checklist-items';
+  static String assessmentPracticalChecklist(int id) =>
+      '/assessments/$id/practical-checklist';
+  static String assessmentPracticalEvaluation(int id) =>
+      '/assessments/$id/practical-evaluation';
   static String assessmentEvidence(int id) =>
       '/assessments/$id/evidence';
   static String assessmentPracticalResult(int id) =>
       '/assessments/$id/practical-result';
   static String assessmentSyncCriteria(int id) =>
       '/assessments/$id/sync-criteria';
+  static String assessmentSyncPreTest(int id) =>
+      '/assessments/$id/sync-pre-test';
+  static String assessmentSyncPostTest(int id) =>
+      '/assessments/$id/sync-post-test';
   static String assessmentSyncTheory(int id) =>
       '/assessments/$id/sync-theory';
   static String assessmentCertificateEligibility(int id) =>
