@@ -141,6 +141,70 @@ int? _asInt(dynamic v) {
   return null;
 }
 
+class ModuleMenteeProgress {
+  const ModuleMenteeProgress({
+    required this.id,
+    required this.moduleId,
+    required this.menteeId,
+    this.status = 'assigned',
+    this.completionPercentage = 0,
+    this.assignedBy,
+    this.assignedAt,
+    this.startedAt,
+    this.completedAt,
+    this.lastAccessedAt,
+    this.cycleId,
+    this.menteeName,
+    this.menteeEmail,
+    this.moduleTitle,
+  });
+
+  final int id;
+  final int moduleId;
+  final int menteeId;
+  final String status;
+  final double completionPercentage;
+  final int? assignedBy;
+  final DateTime? assignedAt;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final DateTime? lastAccessedAt;
+  final int? cycleId;
+  final String? menteeName;
+  final String? menteeEmail;
+  final String? moduleTitle;
+
+  factory ModuleMenteeProgress.fromJson(Map<String, dynamic> json) {
+    final mentee = json['mentee'] is Map ? json['mentee'] as Map : null;
+    final module = json['module'] is Map ? json['module'] as Map : null;
+    DateTime? parseDate(dynamic v) =>
+        v == null ? null : DateTime.tryParse(v.toString());
+
+    return ModuleMenteeProgress(
+      id: _asInt(json['id']) ?? 0,
+      moduleId: _asInt(json['moduleId'] ?? json['module_id']) ?? 0,
+      menteeId: _asInt(json['menteeId'] ?? json['mentee_id'] ?? mentee?['id']) ?? 0,
+      status: json['status']?.toString() ?? 'assigned',
+      completionPercentage:
+          ((json['completionPercentage'] ?? json['completion_percentage']) as num?)
+                  ?.toDouble() ??
+              0,
+      assignedBy: _asInt(json['assignedBy'] ?? json['assigned_by']),
+      assignedAt: parseDate(json['assignedAt'] ?? json['assigned_at']),
+      startedAt: parseDate(json['startedAt'] ?? json['started_at']),
+      completedAt: parseDate(json['completedAt'] ?? json['completed_at']),
+      lastAccessedAt:
+          parseDate(json['lastAccessedAt'] ?? json['last_accessed_at']),
+      cycleId: _asInt(json['cycleId'] ?? json['cycle_id']),
+      menteeName:
+          (mentee?['fullName'] ?? mentee?['full_name'] ?? mentee?['name'])
+              ?.toString(),
+      menteeEmail: mentee?['email']?.toString(),
+      moduleTitle: (module?['title'] ?? module?['name'])?.toString(),
+    );
+  }
+}
+
 class ModuleAccessRepository {
   ModuleAccessRepository(this._dio);
   final Dio _dio;
@@ -212,6 +276,19 @@ class ModuleAccessRepository {
     }
   }
 
+  /// List modules assigned to a mentee with full progress details.
+  /// GET /learning/mentees/{menteeId}/modules
+  Future<List<ModuleMenteeProgress>> getMenteeModuleProgress(
+      int menteeId) async {
+    try {
+      final res = await _dio.get(ApiEndpoints.menteeModules(menteeId));
+      final list = _extractList(res.data);
+      return list.map(ModuleMenteeProgress.fromJson).toList();
+    } on DioException catch (e) {
+      throw apiExceptionFromDio(e);
+    }
+  }
+
   /// List modules assigned to a mentee.
   /// GET /learning/mentees/{menteeId}/modules
   Future<Set<int>> getMenteeAssignedModules(int menteeId) async {
@@ -228,25 +305,37 @@ class ModuleAccessRepository {
     }
   }
 
-  /// Assign a complete module to a mentee.
-  /// POST /learning/modules/{moduleId}/assignments
+  /// List mentees assigned to a learning module.
+  /// GET /learning/modules/{moduleId}/mentees
+  Future<List<ModuleMenteeProgress>> getModuleMentees(int moduleId) async {
+    try {
+      final res = await _dio.get(ApiEndpoints.moduleMentees(moduleId));
+      final list = _extractList(res.data);
+      return list.map(ModuleMenteeProgress.fromJson).toList();
+    } on DioException catch (e) {
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Grant a mentee access to a learning module.
+  /// POST /learning/modules/{moduleId}/mentees/{menteeId}/access
+  /// Note: cycleId is resolved server-side; do not pass it in the body.
   Future<void> assignFullModule(int moduleId, int menteeId) async {
     try {
       await _dio.post(
-        ApiEndpoints.moduleAssignments(moduleId),
-        data: {'menteeId': menteeId},
+        ApiEndpoints.moduleMenteeAccess(moduleId, menteeId),
       );
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
     }
   }
 
-  /// Revoke a mentee's complete module assignment.
-  /// DELETE /learning/modules/{moduleId}/mentees/{menteeId}/assignment
+  /// Revoke a mentee's module access.
+  /// DELETE /learning/modules/{moduleId}/mentees/{menteeId}/access
   Future<void> revokeFullModule(int moduleId, int menteeId) async {
     try {
       await _dio.delete(
-        ApiEndpoints.menteeModuleAssignment(moduleId, menteeId),
+        ApiEndpoints.moduleMenteeAccess(moduleId, menteeId),
       );
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
@@ -335,8 +424,7 @@ class ModuleAccessRepository {
 
         try {
           await _dio.post(
-            ApiEndpoints.moduleAssignments(moduleId),
-            data: {'menteeId': menteeId},
+            ApiEndpoints.moduleMenteeAccess(moduleId, menteeId),
           );
           return;
         } catch (_) {}
@@ -360,7 +448,7 @@ class ModuleAccessRepository {
       if (moduleId != null) {
         try {
           await _dio.delete(
-              ApiEndpoints.menteeModuleAssignment(moduleId, menteeId));
+              ApiEndpoints.moduleMenteeAccess(moduleId, menteeId));
         } catch (_) {}
       }
     } on DioException catch (e) {
@@ -386,6 +474,12 @@ final menteeAssignedModulesProvider =
   return repo.getMenteeAssignedModules(menteeId);
 });
 
+final menteeModuleProgressProvider = FutureProvider.autoDispose
+    .family<List<ModuleMenteeProgress>, int>((ref, menteeId) async {
+  final repo = ref.watch(moduleAccessRepositoryProvider);
+  return repo.getMenteeModuleProgress(menteeId);
+});
+
 final moduleResourcesProvider =
     FutureProvider.autoDispose.family<List<ModuleResourceItem>, int>(
         (ref, moduleId) async {
@@ -403,4 +497,10 @@ final moduleDetailsProvider =
     FutureProvider.autoDispose.family<ModuleItem, int>((ref, moduleId) async {
   final repo = ref.watch(moduleAccessRepositoryProvider);
   return repo.getModuleDetails(moduleId);
+});
+
+final moduleAssignedMenteesProvider = FutureProvider.autoDispose
+    .family<List<ModuleMenteeProgress>, int>((ref, moduleId) async {
+  final repo = ref.watch(moduleAccessRepositoryProvider);
+  return repo.getModuleMentees(moduleId);
 });

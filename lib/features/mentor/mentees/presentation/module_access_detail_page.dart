@@ -56,6 +56,7 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
       }
       ref.invalidate(menteeAssignedResourceIdsProvider(widget.menteeId));
       ref.invalidate(menteeAssignedModulesProvider(widget.menteeId));
+      ref.invalidate(menteeModuleProgressProvider(widget.menteeId));
     } catch (e) {
       if (mounted) {
         setState(() => _actionError = _msg(e));
@@ -100,6 +101,7 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
       }
       ref.invalidate(menteeAssignedResourceIdsProvider(widget.menteeId));
       ref.invalidate(menteeAssignedModulesProvider(widget.menteeId));
+      ref.invalidate(menteeModuleProgressProvider(widget.menteeId));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -140,6 +142,7 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
       }
       ref.invalidate(menteeAssignedModulesProvider(widget.menteeId));
       ref.invalidate(menteeAssignedResourceIdsProvider(widget.menteeId));
+      ref.invalidate(menteeModuleProgressProvider(widget.menteeId));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -263,11 +266,21 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
     final resourcesAsync = ref.watch(moduleResourcesProvider(widget.moduleId));
     final assignedModulesAsync =
         ref.watch(menteeAssignedModulesProvider(widget.menteeId));
+    final moduleProgressAsync =
+        ref.watch(menteeModuleProgressProvider(widget.menteeId));
     final assignedResourceIdsAsync =
         ref.watch(menteeAssignedResourceIdsProvider(widget.menteeId));
 
     final isFullAssigned =
         assignedModulesAsync.value?.contains(widget.moduleId) ?? false;
+    ModuleMenteeProgress? moduleProgress;
+    for (final p
+        in moduleProgressAsync.value ?? const <ModuleMenteeProgress>[]) {
+      if (p.moduleId == widget.moduleId) {
+        moduleProgress = p;
+        break;
+      }
+    }
     final assignedResourceIds = assignedResourceIdsAsync.value ?? <int>{};
 
     return resourcesAsync.when(
@@ -286,6 +299,7 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
                   ref.invalidate(moduleResourcesProvider(widget.moduleId));
                   ref.invalidate(menteeAssignedResourceIdsProvider(widget.menteeId));
                   ref.invalidate(menteeAssignedModulesProvider(widget.menteeId));
+                  ref.invalidate(menteeModuleProgressProvider(widget.menteeId));
                 },
               ),
             ],
@@ -303,6 +317,7 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
             ref.invalidate(moduleResourcesProvider(widget.moduleId));
             ref.invalidate(menteeAssignedResourceIdsProvider(widget.menteeId));
             ref.invalidate(menteeAssignedModulesProvider(widget.menteeId));
+            ref.invalidate(menteeModuleProgressProvider(widget.menteeId));
           },
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -359,6 +374,57 @@ class _ModuleAccessDetailPageState extends ConsumerState<ModuleAccessDetailPage>
                         ),
                       ],
                     ),
+                    if (moduleProgress != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Text(
+                            moduleProgress.status == 'completed' ||
+                                    moduleProgress.completionPercentage >= 100
+                                ? 'Module Progress: Completed'
+                                : (moduleProgress.status == 'in_progress' ||
+                                        moduleProgress.completionPercentage > 0
+                                    ? 'Module Progress: In Progress'
+                                    : 'Module Progress: Not Started'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${moduleProgress.completionPercentage.round()}%',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: moduleProgress.completionPercentage >= 100
+                                  ? const Color(0xFF16A34A)
+                                  : AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: (moduleProgress.completionPercentage / 100)
+                              .clamp(0.0, 1.0),
+                          minHeight: 6,
+                          backgroundColor: isDark
+                              ? AppColors.darkBorder
+                              : AppColors.border.withValues(alpha: 0.6),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            moduleProgress.completionPercentage >= 100
+                                ? const Color(0xFF16A34A)
+                                : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Text(
                       'Choose specific resources to give access to for ${widget.menteeName}, or grant access to all resources in this module.',

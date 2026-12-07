@@ -25,6 +25,7 @@ class OpenModulesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final modulesAsync = ref.watch(mentorAvailableModulesProvider);
     final assignedModulesAsync = ref.watch(menteeAssignedModulesProvider(menteeId));
+    final progressAsync = ref.watch(menteeModuleProgressProvider(menteeId));
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
@@ -48,6 +49,7 @@ class OpenModulesPage extends ConsumerWidget {
                 onPressed: () {
                   ref.invalidate(mentorAvailableModulesProvider);
                   ref.invalidate(menteeAssignedModulesProvider(menteeId));
+                  ref.invalidate(menteeModuleProgressProvider(menteeId));
                 },
                 child: const Text('Try again'),
               ),
@@ -99,11 +101,16 @@ class OpenModulesPage extends ConsumerWidget {
         }
 
         final assignedSet = assignedModulesAsync.value ?? <int>{};
+        final progressByModule = <int, ModuleMenteeProgress>{
+          for (final p in progressAsync.value ?? const <ModuleMenteeProgress>[])
+            p.moduleId: p,
+        };
 
         return RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(mentorAvailableModulesProvider);
             ref.invalidate(menteeAssignedModulesProvider(menteeId));
+            ref.invalidate(menteeModuleProgressProvider(menteeId));
           },
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -126,6 +133,7 @@ class OpenModulesPage extends ConsumerWidget {
                 _ModuleAccessCard(
                   module: module,
                   isFullAssigned: assignedSet.contains(module.id),
+                  progress: progressByModule[module.id],
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -164,11 +172,13 @@ class _ModuleAccessCard extends StatelessWidget {
     required this.module,
     required this.isFullAssigned,
     required this.onTap,
+    this.progress,
   });
 
   final ModuleItem module;
   final bool isFullAssigned;
   final VoidCallback onTap;
+  final ModuleMenteeProgress? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +246,7 @@ class _ModuleAccessCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                        if (isFullAssigned)
+                        if (isFullAssigned) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
@@ -251,8 +261,38 @@ class _ModuleAccessCard extends StatelessWidget {
                                 color: AppColors.primary,
                               ),
                             ),
-                          )
-                        else
+                          ),
+                          if (progress != null) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (progress!.status == 'completed' ||
+                                        progress!.completionPercentage >= 100
+                                    ? const Color(0xFF16A34A)
+                                    : AppColors.warning)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                progress!.status == 'completed' ||
+                                        progress!.completionPercentage >= 100
+                                    ? 'Completed'
+                                    : (progress!.status == 'in_progress' ||
+                                            progress!.completionPercentage > 0
+                                        ? 'In Progress'
+                                        : 'Not Started'),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: progress!.status == 'completed' ||
+                                          progress!.completionPercentage >= 100
+                                      ? const Color(0xFF16A34A)
+                                      : AppColors.warning,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ] else
                           Text(
                             'Tap to manage resources',
                             style: TextStyle(
@@ -262,6 +302,42 @@ class _ModuleAccessCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (progress != null || isFullAssigned) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: ((progress?.completionPercentage ?? 0) / 100)
+                                    .clamp(0.0, 1.0),
+                                minHeight: 5,
+                                backgroundColor: isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.border.withValues(alpha: 0.6),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  (progress?.completionPercentage ?? 0) >= 100
+                                      ? const Color(0xFF16A34A)
+                                      : AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${(progress?.completionPercentage ?? 0).round()}%',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

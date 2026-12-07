@@ -43,7 +43,7 @@ final accessVerifierProvider = Provider<AccessVerifier>((ref) {
 /// Decides whether downloaded files may be opened right now.
 class OfflineAccess extends Notifier<AccessStatus> {
   /// PROPOSED policy, subject to business approval.
-  static const maxOfflineDays = 7;
+  static const maxOfflineDays = 30;
 
   static const _verifiedKey = 'access_verified_at';
   static const _seenKey = 'access_last_seen_at';

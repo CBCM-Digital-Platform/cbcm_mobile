@@ -104,6 +104,7 @@ class ApiEndpoints {
       '/assessments/$id/checklist-items';
   static String assessmentPracticalChecklist(int id) =>
       '/assessments/$id/practical-checklist';
+  static String practicalChecklist(int id) => '/practical-checklists/$id';
   static String assessmentPracticalEvaluation(int id) =>
       '/assessments/$id/practical-evaluation';
   static String assessmentEvidence(int id) =>
@@ -198,10 +199,10 @@ class ApiEndpoints {
       '/learning/my/modules/$moduleId/resources/progress';
   static String menteeConfirmModuleCompletion(int moduleId) =>
       '/learning/my/modules/$moduleId/confirm-completion';
-  static String moduleAssignments(int moduleId) =>
-      '/learning/modules/$moduleId/assignments';
-  static String menteeModuleAssignment(int moduleId, int menteeId) =>
-      '/learning/modules/$moduleId/mentees/$menteeId/assignment';
+  static String moduleMenteeAccess(int moduleId, int menteeId) =>
+      '/learning/modules/$moduleId/mentees/$menteeId/access';
+  static String moduleMentees(int moduleId) =>
+      '/learning/modules/$moduleId/mentees';
   static String menteeModules(int menteeId) =>
       '/learning/mentees/$menteeId/modules';
 

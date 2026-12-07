@@ -44,6 +44,13 @@ class ResourcesRepository {
         return list;
       });
 
+  /// GET /learning/my/resources/{resourceId}
+  Future<Resource?> myResource(int resourceId) => _guard(() async {
+        final r = await _dio.get('/learning/my/resources/$resourceId');
+        final data = asDataMap(r.data);
+        return data == null ? null : Resource.tryParse(data);
+      });
+
   /// POST /learning/my/resources/{id}/complete
   Future<ResourceAssignmentRecord?> complete(int resourceId) =>
       _guard(() async {
@@ -95,6 +102,23 @@ class ResourcesRepository {
   Future<List<ResourceAssignmentRecord>> menteeHistory(int menteeId) =>
       _guard(() async {
         final r = await _dio.get('/learning/mentees/$menteeId/resources');
+        return asMapList(r.data)
+            .map(ResourceAssignmentRecord.tryParse)
+            .whereType<ResourceAssignmentRecord>()
+            .toList();
+      });
+
+  /// GET /learning/modules/{moduleId}/resources/{resourceId}/assignments
+  /// Lists active, completed, and revoked assignment history for mentees
+  /// currently assigned to the authenticated mentor in this module.
+  Future<List<ResourceAssignmentRecord>> resourceAssignmentHistory({
+    required int moduleId,
+    required int resourceId,
+  }) =>
+      _guard(() async {
+        final r = await _dio.get(
+          '/learning/modules/$moduleId/resources/$resourceId/assignments',
+        );
         return asMapList(r.data)
             .map(ResourceAssignmentRecord.tryParse)
             .whereType<ResourceAssignmentRecord>()

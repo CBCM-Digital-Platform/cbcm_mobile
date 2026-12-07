@@ -6,7 +6,7 @@ import '../features/notifications/presentation/notifications_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../core/widgets/placeholder_page.dart';
+import '../features/ai_assistant/presentation/ai_assistant_page.dart';
 import '../features/auth/domain/user_role.dart';
 import '../features/auth/presentation/current_role_provider.dart';
 import '../features/auth/presentation/login_page.dart';
@@ -225,6 +225,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
+              path: AppRoutes.menteeMentorChat,
+              builder: (context, state) => const MyMentorPage(),
+            ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
               path: AppRoutes.menteeLearn,
               builder: (context, state) => const LearnPage(),
             ),
@@ -238,14 +244,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: AppRoutes.menteeAiAssist,
-              builder: (context, state) =>
-                  const PlaceholderPage(title: 'AI Assist'),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: AppRoutes.menteeMentorChat,
-              builder: (context, state) => const MyMentorPage(),
+              builder: (context, state) => const AiAssistantPage(),
             ),
           ]),
         ],
@@ -281,8 +280,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: AppRoutes.mentorAskAi,
-              builder: (context, state) =>
-                  const PlaceholderPage(title: 'Ask AI'),
+              builder: (context, state) => const AiAssistantPage(),
             ),
           ]),
         ],

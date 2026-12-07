@@ -269,6 +269,13 @@ class _WelcomeHeroCard extends ConsumerWidget {
   final String name;
   final CurriculumProgress curriculum;
 
+  static String _timeGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeChapter = curriculum.activeChapter;
@@ -444,9 +451,18 @@ class _WelcomeHeroCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           // Greeting & Active Cycle / Chapter subtitle
+          Text(
+            _timeGreeting(),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 2),
           Text(
             '${curriculum.curriculumPercent > 0 ? "Welcome back" : "Welcome"}, $name!',
             style: const TextStyle(

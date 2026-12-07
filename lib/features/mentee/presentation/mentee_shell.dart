@@ -12,10 +12,10 @@ class MenteeShell extends StatelessWidget {
       navigationShell: navigationShell,
       items: const [
         NavItem(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Home'),
+        NavItem(icon: Icons.people_outline, selectedIcon: Icons.people, label: 'Mentor'),
         NavItem(icon: Icons.school_outlined, selectedIcon: Icons.school, label: 'Learn'),
         NavItem(icon: Icons.chat_bubble_outline, selectedIcon: Icons.chat_bubble, label: 'Message'),
-        NavItem(icon: Icons.smart_toy_outlined, selectedIcon: Icons.smart_toy, label: 'AI Assist'),
-        NavItem(icon: Icons.people_outline, selectedIcon: Icons.people, label: 'Mentor'),
+        NavItem(icon: Icons.psychology_outlined, selectedIcon: Icons.psychology, label: 'Ask AI'),
       ],
     );
   }

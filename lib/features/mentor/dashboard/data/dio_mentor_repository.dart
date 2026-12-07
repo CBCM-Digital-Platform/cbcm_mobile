@@ -93,27 +93,72 @@ class DioMentorRepository implements MentorRepository {
     todaySchedule.sort((a, b) => (a.scheduledStartTime ?? now)
         .compareTo(b.scheduledStartTime ?? now));
 
-    // Cycle: only a cycle the server marks active.
     Map? active;
+    final activeCycleIds = <int>{};
+    final activeCycleNamesSet = <String>{};
+    final cycleNameById = <int, String>{};
     for (final c in _list(cyclesData).whereType<Map>()) {
+      final cid = (c['id'] as num?)?.toInt();
+      final cname =
+          (c['name'] ?? c['title'] ?? c['cycle_name'])?.toString().trim();
+      if (cid != null && cname != null && cname.isNotEmpty) {
+        cycleNameById[cid] = cname;
+      }
       if (c['status']?.toString() == 'active' || c['is_active'] == true) {
-        active = c;
-        break;
+        active ??= c;
+        if (cname != null && cname.isNotEmpty) activeCycleNamesSet.add(cname);
+      }
+    }
+
+    String? assignmentThematic;
+    for (final a in assignments) {
+      final cyc = a['cycle'] is Map
+          ? a['cycle'] as Map
+          : (a['mentorship_cycle'] is Map ? a['mentorship_cycle'] as Map : null);
+      final cId = (cyc?['id'] ?? a['cycle_id'] ?? a['cycleId']) as num?;
+      final cName = (cyc?['name'] ??
+              cyc?['title'] ??
+              a['cycle_name'] ??
+              a['cycleName'] ??
+              (cId != null ? cycleNameById[cId.toInt()] : null))
+          ?.toString()
+          .trim();
+      if (cId != null && cId > 0) activeCycleIds.add(cId.toInt());
+      if (cName != null && cName.isNotEmpty) activeCycleNamesSet.add(cName);
+      if (active == null && cyc != null) active = cyc;
+
+      if (assignmentThematic == null) {
+        final ta = a['thematic_area'] is Map
+            ? a['thematic_area'] as Map
+            : (a['thematicArea'] is Map ? a['thematicArea'] as Map : null);
+        final name = (ta?['name'] ??
+                ta?['title'] ??
+                a['thematic_area_name'] ??
+                a['thematicAreaName'])
+            ?.toString()
+            .trim();
+        if (name != null && name.isNotEmpty) {
+          assignmentThematic = name;
+        }
       }
     }
 
     MentorshipCycleInfo? cycleInfo;
     if (active != null) {
       DateTime? date(Object? v) => v == null ? null : DateTime.tryParse('$v');
+      final cycleThematic =
+          (active['thematic_area'] ?? active['thematicArea'] ?? active['topic'])
+              ?.toString()
+              .trim();
       cycleInfo = MentorshipCycleInfo(
         id: (active['id'] as num?)?.toInt() ?? 0,
         name: (active['name'] ?? active['title'] ?? active['cycle_name'])
                 ?.toString() ??
             'Mentorship cycle',
         code: (active['code'] ?? active['cycle_code'])?.toString(),
-        thematicArea:
-            (active['thematic_area'] ?? active['thematicArea'] ?? active['topic'])
-                ?.toString(),
+        thematicArea: (cycleThematic != null && cycleThematic.isNotEmpty)
+            ? cycleThematic
+            : assignmentThematic,
         startDate: date(active['start_date'] ?? active['startDate']),
         endDate: date(active['end_date'] ?? active['endDate']),
         status: (active['status'] ?? 'active').toString(),
@@ -228,6 +273,10 @@ class DioMentorRepository implements MentorRepository {
       totalMentees: assignments.length,
       activeSessions: live.length,
       logbooksPending: logbooksPending,
+      activeCyclesCount: activeCycleIds.isNotEmpty
+          ? activeCycleIds.length
+          : (cycleInfo != null ? 1 : 0),
+      activeCycleNames: activeCycleNamesSet.toList(),
       todaySchedule: todaySchedule,
       recentActivity: recentActivity,
       activeCycleName: cycleInfo?.name,

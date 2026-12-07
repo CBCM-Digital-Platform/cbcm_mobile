@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../assessments/data/assessments_repository.dart';
 import '../../../assessments/domain/assessment.dart';
 import '../../../assessments/presentation/assessment_detail_page.dart';
+import '../../../ai_assistant/presentation/ai_assistant_page.dart';
 import '../../../messaging/data/messaging_providers.dart';
 import '../../../resources/data/offline_downloads.dart';
 import '../../../resources/data/placeholder_pdf.dart';
@@ -19,6 +20,7 @@ import '../../../resources/data/resources_repository.dart';
 import '../../../resources/data/starred_resources.dart';
 import '../../../resources/domain/resource_models.dart';
 import '../../../resources/presentation/media_player_page.dart';
+import '../../learning/data/module_completion_repository.dart';
 import 'protected_pdf_page.dart';
 
 String _message(Object e, String fallback) =>
@@ -1093,6 +1095,7 @@ class _ResourceTileState extends ConsumerState<_ResourceTile> {
     try {
       await ref.read(resourcesRepositoryProvider).complete(_r.id);
       ref.invalidate(myResourcesProvider);
+      ref.invalidate(myAssignedModulesProgressProvider);
       _snack('Marked as completed.');
     } catch (e) {
       _snack(_message(e, 'Could not mark as completed. Please try again.'));
@@ -1219,32 +1222,65 @@ class _ResourceTileState extends ConsumerState<_ResourceTile> {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (completed ? AppColors.primary : scheme.onSurfaceVariant)
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    completed ? 'Completed' : 'Assigned',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: completed ? AppColors.primary : scheme.onSurfaceVariant,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (completed
+                              ? AppColors.primary
+                              : scheme.onSurfaceVariant)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      completed ? 'Completed' : 'Assigned',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: completed
+                            ? AppColors.primary
+                            : scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-                const Spacer(),
-                if (!completed)
-                  TextButton(
-                    onPressed: _completing ? null : _complete,
-                    child: Text(_completing ? 'Saving...' : 'Mark as completed'),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AiAssistantPage(
+                              initialTitle: r.title,
+                              initialPrompt:
+                                  'Explain the key concepts in "${r.title}"${r.moduleTitle.isNotEmpty ? ' (${r.moduleTitle})' : ''}.',
+                              thematicAreaId: (r.thematicAreaId ?? 0) > 0
+                                  ? r.thematicAreaId
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.psychology_outlined, size: 16),
+                        label: const Text('Ask AI'),
+                      ),
+                      if (!completed)
+                        TextButton(
+                          onPressed: _completing ? null : _complete,
+                          child: Text(
+                              _completing ? 'Saving...' : 'Mark as completed'),
+                        ),
+                    ],
                   ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

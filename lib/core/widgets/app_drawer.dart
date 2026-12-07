@@ -8,6 +8,7 @@ import '../../features/assessments/assessments_page.dart';
 import '../../features/certificates/presentation/certificate_eligibility_sheet.dart';
 import '../../features/mentor/mentees/presentation/learning_access_page.dart';
 import '../../features/mentor/mentees/presentation/mentee_picker_sheet.dart';
+import '../../features/mentor/mentees/presentation/open_modules_page.dart';
 import '../../features/profile/data/user_profile_repository.dart';
 import '../../routing/app_router.dart';
 import '../../routing/app_routes.dart';
@@ -220,6 +221,33 @@ class AppDrawer extends ConsumerWidget {
                         }
                       } else {
                         navContext.push(AppRoutes.resources);
+                      }
+                    },
+                  ),
+                  _DrawerItem(
+                    icon: Icons.trending_up_outlined,
+                    title: 'Module Learning Progress',
+                    onTap: () async {
+                      final navContext = rootNavigatorKey.currentContext ?? context;
+                      Navigator.of(context).pop();
+                      if (isMentor) {
+                        final picked = await MenteePickerSheet.show(
+                          navContext,
+                          title: 'Select Mentee for Module Progress',
+                          subtitle: 'View module assignments and completion progress',
+                        );
+                        if (picked != null) {
+                          rootNavigatorKey.currentState?.push(
+                            MaterialPageRoute(
+                              builder: (_) => OpenModulesPage(
+                                menteeId: picked.id,
+                                menteeName: picked.fullName,
+                              ),
+                            ),
+                          );
+                        }
+                      } else {
+                        navContext.go(AppRoutes.menteeLearn);
                       }
                     },
                   ),

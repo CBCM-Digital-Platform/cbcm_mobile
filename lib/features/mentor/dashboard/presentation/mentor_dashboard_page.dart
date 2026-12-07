@@ -24,13 +24,6 @@ final _summaryProvider = FutureProvider.autoDispose((ref) async {
   return ref.watch(mentorRepositoryProvider).getDashboardSummary(userId);
 });
 
-String _greeting() {
-  final hour = DateTime.now().hour;
-  if (hour < 12) return 'Good Morning';
-  if (hour < 17) return 'Good Afternoon';
-  return 'Good Evening';
-}
-
 class MentorDashboardPage extends ConsumerStatefulWidget {
   const MentorDashboardPage({super.key});
 
@@ -92,17 +85,10 @@ class _MentorDashboardPageState extends ConsumerState<MentorDashboardPage> {
           child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            name.when(
-              data: (n) => Text('${_greeting()}, $n',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-              loading: () => Text('${_greeting()}...'),
-              error: (error, _) => Text(_greeting()),
+            _MentorshipCycleCard(
+              mentorName: name.value ?? 'Mentor',
+              summary: data,
             ),
-            if (data.activeCycle != null || data.activeCycleName != null)
-              _MentorshipCycleCard(
-                cycle: data.activeCycle,
-                fallbackName: data.activeCycleName,
-              ),
             const SizedBox(height: 16),
             IntrinsicHeight(
               child: Row(
@@ -117,7 +103,7 @@ class _MentorDashboardPageState extends ConsumerState<MentorDashboardPage> {
                       badgeBg: AppColors.primary.withValues(alpha: 0.12),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _DashboardMetricCard(
                       label: 'Active Sessions',
@@ -127,7 +113,14 @@ class _MentorDashboardPageState extends ConsumerState<MentorDashboardPage> {
                       badgeBg: const Color(0xFFF59E0B).withValues(alpha: 0.15),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Expanded(
                     child: _DashboardMetricCard(
                       label: 'Pending Logbooks',
@@ -135,6 +128,16 @@ class _MentorDashboardPageState extends ConsumerState<MentorDashboardPage> {
                       icon: Icons.menu_book_outlined,
                       iconColor: const Color(0xFFEA580C),
                       badgeBg: const Color(0xFFEA580C).withValues(alpha: 0.15),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _DashboardMetricCard(
+                      label: 'Active Cycles',
+                      value: '${data.activeCyclesCount}',
+                      icon: Icons.school_outlined,
+                      iconColor: const Color(0xFF16A34A),
+                      badgeBg: const Color(0xFF16A34A).withValues(alpha: 0.12),
                     ),
                   ),
                 ],
@@ -452,83 +455,250 @@ class _ActivityRow extends StatelessWidget {
 }
 
 class _MentorshipCycleCard extends StatelessWidget {
-  const _MentorshipCycleCard({this.cycle, this.fallbackName});
+  const _MentorshipCycleCard({
+    required this.mentorName,
+    required this.summary,
+  });
 
-  final MentorshipCycleInfo? cycle;
-  final String? fallbackName;
+  final String mentorName;
+  final MentorSummary summary;
 
-  Widget _pill(String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      );
+  static String _timeGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final title = cycle?.name ?? fallbackName ?? 'Mentorship cycle';
-    final code = cycle?.code;
+    final cycle = summary.activeCycle;
     final thematic = cycle?.thematicArea;
-    final dateRange = cycle?.dateRangeText ?? '';
-    final status = cycle?.status ?? '';
+    final topLabel = (thematic != null && thematic.isNotEmpty)
+        ? thematic
+        : (cycle?.code?.isNotEmpty == true
+            ? cycle!.code!
+            : 'Clinical Mentorship');
+
+    final cycleLine = summary.activeCycleNames.isNotEmpty
+        ? summary.activeCycleNames.join(' • ')
+        : (cycle?.name ?? summary.activeCycleName ?? '');
+
+    final students = cycle?.studentNames ?? const <String>[];
+    final menteeLine = students.isEmpty
+        ? 'No mentees assigned yet'
+        : (students.length <= 2
+            ? students.join(', ')
+            : '${students.take(2).join(', ')} +${students.length - 2} more');
 
     return Container(
-      margin: const EdgeInsets.only(top: 12, bottom: 4),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
+        color: const Color(0xFF1B431E),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _pill(code != null && code.isNotEmpty ? 'CYCLE: $code' : 'ACTIVE CYCLE'),
-              if (status.isNotEmpty)
-                _pill('${status[0].toUpperCase()}${status.substring(1)}'),
+              Expanded(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.circle,
+                          size: 7, color: Color(0xFFFACC15)),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          topLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.medical_services_outlined,
+                color: Colors.white38,
+                size: 20,
+              ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
-            title,
+            _timeGreeting(),
             style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: Colors.white70,
             ),
           ),
-          if (thematic != null && thematic.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            'Welcome, $mentorName!',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+          if (cycleLine.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              'Thematic area: $thematic',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.9),
+              cycleLine,
+              style: const TextStyle(
                 fontSize: 12.5,
+                color: Colors.white70,
               ),
             ),
           ],
-          if (dateRange.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              dateRange,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.9),
-                fontSize: 12,
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'CURRENT MENTEES',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(0xFFFACC15),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${summary.totalMentees} Assigned',
+                        style: const TextStyle(
+                          color: Color(0xFFFACC15),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  menteeLine,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.event_note_outlined,
+                            size: 13, color: Colors.white70),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${summary.activeSessions} Active Sessions',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.menu_book_outlined,
+                            size: 13, color: Colors.white70),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${summary.logbooksPending} Pending Logbooks',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFACC15),
+                foregroundColor: const Color(0xFF1F2937),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: () => context.go(AppRoutes.mentorMentees),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.people_outline,
+                      size: 18, color: Color(0xFF1F2937)),
+                  SizedBox(width: 6),
+                  Text(
+                    'View Mentees',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF1F2937),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

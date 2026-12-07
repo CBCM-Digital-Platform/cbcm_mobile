@@ -26,6 +26,13 @@ final myResourcesProvider =
   ];
 });
 
+/// Mentee: metadata for one currently assigned resource.
+final myResourceProvider =
+    FutureProvider.autoDispose.family<Resource?, int>(
+  (ref, resourceId) =>
+      ref.watch(resourcesRepositoryProvider).myResource(resourceId),
+);
+
 /// Mentor: the resources of ONE thematic area.
 final mentorCatalogProvider =
     FutureProvider.autoDispose.family<List<Resource>, int>(
@@ -39,4 +46,16 @@ final menteeResourceHistoryProvider =
     FutureProvider.autoDispose.family<List<ResourceAssignmentRecord>, int>(
   (ref, menteeId) =>
       ref.watch(resourcesRepositoryProvider).menteeHistory(menteeId),
+);
+
+/// Mentor: assignment history (active, completed, revoked) for one resource
+/// within a module across the mentor's currently assigned mentees.
+final resourceAssignmentHistoryProvider = FutureProvider.autoDispose
+    .family<List<ResourceAssignmentRecord>, ({int moduleId, int resourceId})>(
+  (ref, arg) => ref
+      .watch(resourcesRepositoryProvider)
+      .resourceAssignmentHistory(
+        moduleId: arg.moduleId,
+        resourceId: arg.resourceId,
+      ),
 );

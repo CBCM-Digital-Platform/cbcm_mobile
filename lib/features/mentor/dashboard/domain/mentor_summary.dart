@@ -86,6 +86,8 @@ class MentorSummary {
     required this.totalMentees,
     required this.activeSessions,
     required this.logbooksPending,
+    this.activeCyclesCount = 0,
+    this.activeCycleNames = const [],
     required this.todaySchedule,
     required this.recentActivity,
     this.activeCycleName,
@@ -95,6 +97,8 @@ class MentorSummary {
   final int totalMentees;
   final int activeSessions;
   final int logbooksPending;
+  final int activeCyclesCount;
+  final List<String> activeCycleNames;
   final List<ScheduleItem> todaySchedule;
   final List<ActivityItem> recentActivity;
   final String? activeCycleName;

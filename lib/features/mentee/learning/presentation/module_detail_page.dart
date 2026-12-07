@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/colors.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../ai_assistant/presentation/ai_assistant_page.dart';
 import '../domain/curriculum.dart';
 
 class ModuleDetailPage extends StatelessWidget {
@@ -42,6 +43,23 @@ class ModuleDetailPage extends StatelessWidget {
                   const SnackBar(content: Text('Lesson player coming later this week')),
                 );
               },
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.psychology_outlined, size: 18),
+              label: Text('Ask AI about Module ${module.number}'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AiAssistantPage(
+                    initialTitle: 'Module ${module.number}: ${module.title}',
+                    initialPrompt:
+                        'Help me understand Module ${module.number}: ${module.title}.',
+                  ),
+                ),
+              ),
             ),
           ),
           if (nextModules.isNotEmpty) ...[

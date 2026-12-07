@@ -21,6 +21,8 @@ class MenteeModuleProgress {
     this.startedAt,
     this.lastAccessedAt,
     this.completedAt,
+    this.moduleTitle,
+    this.moduleDescription,
   });
 
   final int id;
@@ -33,13 +35,16 @@ class MenteeModuleProgress {
   final DateTime? startedAt;
   final DateTime? lastAccessedAt;
   final DateTime? completedAt;
+  final String? moduleTitle;
+  final String? moduleDescription;
 
   bool get isCompleted => status == 'completed' || completedAt != null;
 
   factory MenteeModuleProgress.fromJson(Map<String, dynamic> json) {
+    final mod = json['module'] is Map ? json['module'] as Map : null;
     return MenteeModuleProgress(
       id: _int(json['id']) ?? 0,
-      moduleId: _int(json['moduleId'] ?? json['module_id']) ?? 0,
+      moduleId: _int(json['moduleId'] ?? json['module_id'] ?? mod?['id']) ?? 0,
       menteeId: _int(json['menteeId'] ?? json['mentee_id']) ?? 0,
       status: (json['status'] ?? 'not_started').toString(),
       completionPercentage:
@@ -51,6 +56,14 @@ class MenteeModuleProgress {
       lastAccessedAt:
           _date(json['lastAccessedAt'] ?? json['last_accessed_at']),
       completedAt: _date(json['completedAt'] ?? json['completed_at']),
+      moduleTitle: (mod?['title'] ??
+              mod?['name'] ??
+              json['moduleTitle'] ??
+              json['title'] ??
+              json['name'])
+          ?.toString(),
+      moduleDescription:
+          (mod?['description'] ?? json['description'])?.toString(),
     );
   }
 }
@@ -106,6 +119,24 @@ class ModuleCompletionRepository {
         status: 'not_started',
         completionPercentage: 0,
       );
+    } on DioException catch (e) {
+      throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// GET /api/v1/learning/my/modules
+  Future<List<MenteeModuleProgress>> getMyModules() async {
+    try {
+      final res = await _dio.get(ApiEndpoints.menteeMyModules);
+      final raw = res.data;
+      final list = raw is Map && raw['data'] is List
+          ? raw['data'] as List
+          : (raw is List ? raw : const <dynamic>[]);
+      return [
+        for (final item in list)
+          if (item is Map)
+            MenteeModuleProgress.fromJson(Map<String, dynamic>.from(item)),
+      ];
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
     }
@@ -179,6 +210,11 @@ class ModuleCompletionRepository {
 
 final moduleCompletionRepositoryProvider = Provider<ModuleCompletionRepository>(
   (ref) => ModuleCompletionRepository(ref.watch(dioProvider)),
+);
+
+final myAssignedModulesProgressProvider =
+    FutureProvider.autoDispose<List<MenteeModuleProgress>>(
+  (ref) => ref.watch(moduleCompletionRepositoryProvider).getMyModules(),
 );
 
 final menteeModuleProgressProvider = FutureProvider.autoDispose

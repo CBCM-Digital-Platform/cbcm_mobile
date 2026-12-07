@@ -134,7 +134,7 @@ class DioResourceRepository implements ResourceRepository {
       } on DioException catch (e) {
         if (modId != null && e.response?.statusCode == 404) {
           try {
-            await _dio.delete(ApiEndpoints.menteeModuleAssignment(modId, menteeId));
+            await _dio.delete(ApiEndpoints.moduleMenteeAccess(modId, menteeId));
             continue;
           } catch (_) {}
         }

@@ -660,6 +660,19 @@ class AssessmentsRepository {
     }
   }
 
+  /// Retrieves a practical checklist with its ordered items.
+  /// GET /api/v1/practical-checklists/{id}
+  Future<Map<String, dynamic>?> getPracticalChecklistById(int checklistId) async {
+    try {
+      final res = await _dio.get(ApiEndpoints.practicalChecklist(checklistId));
+      return _extractMap(res.data);
+    } on DioException catch (e) {
+      debugPrint(
+          '[AssessmentsRepository] getPracticalChecklistById failed: ${e.response?.data ?? e.message}');
+      throw apiExceptionFromDio(e);
+    }
+  }
+
   /// Records the practical assessment result (1-5 scale).
   /// POST /api/v1/assessments/{id}/practical-result
   Future<Assessment> setPracticalResult(
@@ -984,6 +997,12 @@ final practicalChecklistsProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, PracticalChecklistQuery>((ref, q) {
   final repo = ref.watch(assessmentsRepositoryProvider);
   return repo.getPracticalChecklists(q.assessmentId, procedure: q.procedure);
+});
+
+final practicalChecklistByIdProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>?, int>((ref, checklistId) {
+  final repo = ref.watch(assessmentsRepositoryProvider);
+  return repo.getPracticalChecklistById(checklistId);
 });
 
 final assessmentCertificateEligibilityProvider = FutureProvider.autoDispose
