@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../../../core/network/dio_provider.dart';
+import '../../../messaging/data/messaging_providers.dart';
 
 int? _int(Object? v) => v == null ? null : int.tryParse('$v');
 double? _num(Object? v) => v == null ? null : double.tryParse('$v');
@@ -23,6 +24,9 @@ class MenteeModuleProgress {
     this.completedAt,
     this.moduleTitle,
     this.moduleDescription,
+    this.thematicAreaId,
+    this.thematicAreaName,
+    this.cycleId,
   });
 
   final int id;
@@ -37,11 +41,26 @@ class MenteeModuleProgress {
   final DateTime? completedAt;
   final String? moduleTitle;
   final String? moduleDescription;
+  final int? thematicAreaId;
+  final String? thematicAreaName;
+  final int? cycleId;
 
-  bool get isCompleted => status == 'completed' || completedAt != null;
+  bool get isCompleted =>
+      status.toLowerCase() == 'completed' ||
+      completedAt != null ||
+      completionPercentage >= 100;
 
   factory MenteeModuleProgress.fromJson(Map<String, dynamic> json) {
     final mod = json['module'] is Map ? json['module'] as Map : null;
+    final ta = mod?['thematicArea'] is Map
+        ? mod!['thematicArea'] as Map
+        : (mod?['thematic_area'] is Map
+            ? mod!['thematic_area'] as Map
+            : (json['thematicArea'] is Map
+                ? json['thematicArea'] as Map
+                : (json['thematic_area'] is Map
+                    ? json['thematic_area'] as Map
+                    : null)));
     return MenteeModuleProgress(
       id: _int(json['id']) ?? 0,
       moduleId: _int(json['moduleId'] ?? json['module_id'] ?? mod?['id']) ?? 0,
@@ -64,6 +83,23 @@ class MenteeModuleProgress {
           ?.toString(),
       moduleDescription:
           (mod?['description'] ?? json['description'])?.toString(),
+      thematicAreaId: _int(
+        mod?['thematicAreaId'] ??
+            mod?['thematic_area_id'] ??
+            ta?['id'] ??
+            json['thematicAreaId'] ??
+            json['thematic_area_id'],
+      ),
+      thematicAreaName: (ta?['name'] ??
+              ta?['title'] ??
+              json['thematicAreaName'] ??
+              json['thematic_area_name'])
+          ?.toString(),
+      cycleId: _int(
+        json['cycleId'] ??
+            json['cycle_id'] ??
+            (json['cycle'] is Map ? (json['cycle'] as Map)['id'] : null),
+      ),
     );
   }
 }
@@ -86,6 +122,22 @@ class MenteeModuleProgressQuery {
 
   @override
   int get hashCode => Object.hash(moduleId, cycleId);
+}
+
+class EnrolledCourse {
+  const EnrolledCourse({
+    required this.id,
+    required this.name,
+    this.cycleName,
+    this.startDate,
+    this.endDate,
+  });
+
+  final int id;
+  final String name;
+  final String? cycleName;
+  final DateTime? startDate;
+  final DateTime? endDate;
 }
 
 class ModuleCompletionRepository {
@@ -125,6 +177,8 @@ class ModuleCompletionRepository {
   }
 
   /// GET /api/v1/learning/my/modules
+  /// Enriches each module with its real backend thematicAreaId / thematicAreaName
+  /// from /learning/modules and /thematic-areas if not already nested.
   Future<List<MenteeModuleProgress>> getMyModules() async {
     try {
       final res = await _dio.get(ApiEndpoints.menteeMyModules);
@@ -132,10 +186,94 @@ class ModuleCompletionRepository {
       final list = raw is Map && raw['data'] is List
           ? raw['data'] as List
           : (raw is List ? raw : const <dynamic>[]);
-      return [
+      final parsed = [
         for (final item in list)
           if (item is Map)
             MenteeModuleProgress.fromJson(Map<String, dynamic>.from(item)),
+      ];
+      if (parsed.isEmpty) return parsed;
+
+      final needsMeta = parsed.any((m) =>
+          m.thematicAreaId == null ||
+          (m.thematicAreaName == null || m.thematicAreaName!.isEmpty) ||
+          (m.moduleTitle == null || m.moduleTitle!.isEmpty));
+      if (!needsMeta) return parsed;
+
+      final modById = <int, Map<String, dynamic>>{};
+      final areaNames = <int, String>{};
+      await Future.wait([
+        _dio.get(ApiEndpoints.learningModules).then((r) {
+          final mRaw = r.data;
+          final mList = mRaw is Map && mRaw['data'] is List
+              ? mRaw['data'] as List
+              : (mRaw is List ? mRaw : const <dynamic>[]);
+          for (final item in mList) {
+            if (item is Map) {
+              final m = Map<String, dynamic>.from(item);
+              final id = _int(m['id']);
+              if (id != null) modById[id] = m;
+            }
+          }
+        }).catchError((_) {}),
+        _dio.get(ApiEndpoints.thematicAreas).then((r) {
+          final aRaw = r.data;
+          final aList = aRaw is Map && aRaw['data'] is List
+              ? aRaw['data'] as List
+              : (aRaw is List ? aRaw : const <dynamic>[]);
+          for (final item in aList) {
+            if (item is Map) {
+              final id = _int(item['id']);
+              final name = (item['name'] ?? item['title'])?.toString().trim();
+              if (id != null && name != null && name.isNotEmpty) {
+                areaNames[id] = name;
+              }
+            }
+          }
+        }).catchError((_) {}),
+      ]);
+
+      return [
+        for (final m in parsed)
+          () {
+            final meta = modById[m.moduleId];
+            final metaTa = meta?['thematicArea'] is Map
+                ? meta!['thematicArea'] as Map
+                : (meta?['thematic_area'] is Map
+                    ? meta!['thematic_area'] as Map
+                    : null);
+            final resolvedTaId = m.thematicAreaId ??
+                _int(meta?['thematicAreaId'] ??
+                    meta?['thematic_area_id'] ??
+                    metaTa?['id']);
+            final resolvedTaName = (m.thematicAreaName?.isNotEmpty == true)
+                ? m.thematicAreaName
+                : (metaTa?['name'] ??
+                        metaTa?['title'] ??
+                        (resolvedTaId != null ? areaNames[resolvedTaId] : null))
+                    ?.toString();
+            final resolvedTitle = (m.moduleTitle?.isNotEmpty == true)
+                ? m.moduleTitle
+                : (meta?['title'] ?? meta?['name'])?.toString();
+            final resolvedDesc = (m.moduleDescription?.isNotEmpty == true)
+                ? m.moduleDescription
+                : meta?['description']?.toString();
+            return MenteeModuleProgress(
+              id: m.id,
+              moduleId: m.moduleId,
+              menteeId: m.menteeId,
+              status: m.status,
+              completionPercentage: m.completionPercentage,
+              assignedBy: m.assignedBy,
+              assignedAt: m.assignedAt,
+              startedAt: m.startedAt,
+              lastAccessedAt: m.lastAccessedAt,
+              completedAt: m.completedAt,
+              moduleTitle: resolvedTitle,
+              moduleDescription: resolvedDesc,
+              thematicAreaId: resolvedTaId,
+              thematicAreaName: resolvedTaName,
+            );
+          }(),
       ];
     } on DioException catch (e) {
       throw apiExceptionFromDio(e);
@@ -206,6 +344,143 @@ class ModuleCompletionRepository {
       throw apiExceptionFromDio(e);
     }
   }
+
+  /// GET /api/v1/assignments/mentees/{menteeId}/assignments
+  /// Returns the distinct Thematic Areas (courses) the mentee is enrolled in,
+  /// along with their cycle start & end dates.
+  Future<List<EnrolledCourse>> getEnrolledThematicAreas(int menteeId) async {
+    try {
+      final res = await _dio.get('/assignments/mentees/$menteeId/assignments');
+      final raw = res.data;
+      final list = raw is Map && raw['data'] is List
+          ? raw['data'] as List
+          : (raw is List ? raw : const <dynamic>[]);
+
+      final courses = <int, EnrolledCourse>{};
+      final missingAreaIds = <int>{};
+      final missingCycleIds = <int, int>{}; // taId -> cycleId
+
+      for (final item in list) {
+        if (item is! Map) continue;
+        final status = (item['status'] ?? '').toString().toLowerCase();
+        if (status == 'revoked' || status == 'cancelled' || status == 'inactive') {
+          continue;
+        }
+        final ta = item['thematicArea'] is Map
+            ? item['thematicArea'] as Map
+            : (item['thematic_area'] is Map ? item['thematic_area'] as Map : null);
+        final taId = _int(
+          item['thematicAreaId'] ?? item['thematic_area_id'] ?? ta?['id'],
+        );
+        if (taId == null || taId <= 0) continue;
+
+        final taName = (ta?['name'] ??
+                ta?['title'] ??
+                item['thematicAreaName'] ??
+                item['thematic_area_name'])
+            ?.toString()
+            .trim();
+
+        final cyc = item['cycle'] is Map
+            ? item['cycle'] as Map
+            : (item['mentorship_cycle'] is Map
+                ? item['mentorship_cycle'] as Map
+                : null);
+        final cycleId =
+            _int(cyc?['id'] ?? item['cycle_id'] ?? item['cycleId']);
+        final cycleName = (cyc?['name'] ??
+                cyc?['title'] ??
+                item['cycle_name'] ??
+                item['cycleName'])
+            ?.toString()
+            .trim();
+        final startDate =
+            _date(cyc?['start_date'] ?? cyc?['startDate'] ?? item['start_date']);
+        final endDate =
+            _date(cyc?['end_date'] ?? cyc?['endDate'] ?? item['end_date']);
+
+        if (taName == null || taName.isEmpty) {
+          missingAreaIds.add(taId);
+        }
+        if ((startDate == null || endDate == null) && cycleId != null) {
+          missingCycleIds[taId] = cycleId;
+        }
+
+        courses.putIfAbsent(
+          taId,
+          () => EnrolledCourse(
+            id: taId,
+            name: taName ?? '',
+            cycleName: cycleName,
+            startDate: startDate,
+            endDate: endDate,
+          ),
+        );
+      }
+
+      if (missingAreaIds.isNotEmpty) {
+        try {
+          final aRes = await _dio.get(ApiEndpoints.thematicAreas);
+          final aRaw = aRes.data;
+          final aList = aRaw is Map && aRaw['data'] is List
+              ? aRaw['data'] as List
+              : (aRaw is List ? aRaw : const <dynamic>[]);
+          for (final item in aList) {
+            if (item is Map) {
+              final id = _int(item['id']);
+              final name = (item['name'] ?? item['title'])?.toString().trim();
+              if (id != null &&
+                  name != null &&
+                  name.isNotEmpty &&
+                  courses.containsKey(id) &&
+                  courses[id]!.name.isEmpty) {
+                final old = courses[id]!;
+                courses[id] = EnrolledCourse(
+                  id: old.id,
+                  name: name,
+                  cycleName: old.cycleName,
+                  startDate: old.startDate,
+                  endDate: old.endDate,
+                );
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (missingCycleIds.isNotEmpty) {
+        await Future.wait([
+          for (final entry in missingCycleIds.entries)
+            _dio.get(ApiEndpoints.cycleDetails(entry.value)).then((cRes) {
+              final cRaw = cRes.data;
+              final cData = cRaw is Map && cRaw['data'] is Map
+                  ? cRaw['data'] as Map
+                  : (cRaw is Map ? cRaw : null);
+              if (cData != null && courses.containsKey(entry.key)) {
+                final old = courses[entry.key]!;
+                courses[entry.key] = EnrolledCourse(
+                  id: old.id,
+                  name: old.name,
+                  cycleName: old.cycleName ??
+                      (cData['name'] ?? cData['title'])?.toString().trim(),
+                  startDate: old.startDate ??
+                      _date(cData['start_date'] ?? cData['startDate']),
+                  endDate: old.endDate ??
+                      _date(cData['end_date'] ?? cData['endDate']),
+                );
+              }
+            }).catchError((_) {}),
+        ]);
+      }
+
+      return [
+        for (final c in courses.values)
+          if (c.name.isNotEmpty) c,
+      ];
+    } on DioException catch (e) {
+      throw apiExceptionFromDio(e);
+    }
+  }
 }
 
 final moduleCompletionRepositoryProvider = Provider<ModuleCompletionRepository>(
@@ -213,8 +488,18 @@ final moduleCompletionRepositoryProvider = Provider<ModuleCompletionRepository>(
 );
 
 final myAssignedModulesProgressProvider =
-    FutureProvider.autoDispose<List<MenteeModuleProgress>>(
-  (ref) => ref.watch(moduleCompletionRepositoryProvider).getMyModules(),
+    FutureProvider<List<MenteeModuleProgress>>(
+  (ref) {
+    ref.watch(currentUserIdProvider);
+    return ref.watch(moduleCompletionRepositoryProvider).getMyModules();
+  },
+);
+
+final menteeEnrolledCoursesProvider =
+    FutureProvider.family<List<EnrolledCourse>, int>(
+  (ref, menteeId) => ref
+      .watch(moduleCompletionRepositoryProvider)
+      .getEnrolledThematicAreas(menteeId),
 );
 
 final menteeModuleProgressProvider = FutureProvider.autoDispose

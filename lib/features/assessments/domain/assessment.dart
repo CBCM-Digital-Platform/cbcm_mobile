@@ -96,12 +96,16 @@ class Assessment {
   bool get isDraft => status == 'draft';
 
   double get displayScore {
-    if (aggregateScore != null) return aggregateScore!;
+    if (aggregateScore != null && aggregateScore! > 0) return aggregateScore!;
+    if (checklistItems.isNotEmpty) {
+      final checked = checklistItems.where((i) => i.checked).length;
+      return (checked / checklistItems.length) * 100.0;
+    }
     if (criteriaScores.isNotEmpty) {
       final total = criteriaScores.fold<double>(0.0, (s, c) => s + c.score);
       return total / criteriaScores.length;
     }
-    return 0.0;
+    return aggregateScore ?? 0.0;
   }
 
   Map<String, int> get criteriaMap => {

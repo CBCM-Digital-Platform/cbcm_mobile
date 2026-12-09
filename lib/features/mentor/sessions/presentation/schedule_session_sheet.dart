@@ -147,19 +147,36 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
     final nested = a[isMentor ? 'mentee' : 'mentor'];
     final id = (a[isMentor ? 'mentee_id' : 'mentor_id'] as num?)?.toInt();
 
+    String partnerName = '';
     if (nested is Map) {
       final name = (nested['full_name'] ?? nested['fullName'] ?? nested['name'])
           ?.toString();
-      if (name != null && name.isNotEmpty) return name;
+      if (name != null && name.isNotEmpty) partnerName = name;
     }
-    if (id != null) {
+    if (partnerName.isEmpty && id != null) {
       for (final c in ref.read(contactsProvider)) {
         if (c.id == id && c.fullName.isNotEmpty && c.fullName != 'Unknown') {
-          return c.fullName;
+          partnerName = c.fullName;
+          break;
         }
       }
     }
-    return '${isMentor ? 'Mentee' : 'Mentor'} #${id ?? '?'}';
+    if (partnerName.isEmpty) {
+      partnerName = isMentor ? 'Mentee' : 'Mentor';
+    }
+    final ta = a['thematicArea'] is Map
+        ? a['thematicArea'] as Map
+        : (a['thematic_area'] is Map ? a['thematic_area'] as Map : null);
+    final taName = (ta?['name'] ??
+            ta?['title'] ??
+            a['thematicAreaName'] ??
+            a['thematic_area_name'])
+        ?.toString()
+        .trim();
+    if (taName != null && taName.isNotEmpty) {
+      return '$partnerName • $taName';
+    }
+    return partnerName;
   }
 
   @override
@@ -453,7 +470,6 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
         ),
       );
     }
-    if (assignments.length == 1) return const SizedBox.shrink();
 
     final isMentor = role == UserRole.mentor;
     final isDark = Theme.of(context).brightness == Brightness.dark;

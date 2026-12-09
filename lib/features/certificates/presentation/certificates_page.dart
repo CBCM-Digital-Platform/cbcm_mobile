@@ -13,10 +13,12 @@ class CertificatesPage extends ConsumerWidget {
     super.key,
     this.menteeId,
     this.menteeName,
+    this.embedded = false,
   });
 
   final int? menteeId;
   final String? menteeName;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,11 +28,15 @@ class CertificatesPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Text(
-          menteeName != null ? 'Certificates: $menteeName' : 'My Certificates',
-        ),
-      ),
+      appBar: embedded
+          ? null
+          : AppBar(
+              title: Text(
+                menteeName != null
+                    ? 'Certificates: $menteeName'
+                    : 'My Certificates',
+              ),
+            ),
       body: targetId == null
           ? const Center(child: CircularProgressIndicator())
           : ref.watch(menteeCertificatesProvider(targetId)).when(

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/dio_provider.dart';
+import '../../messaging/data/messaging_providers.dart';
 import '../domain/resource_models.dart';
 import 'resources_repository.dart';
 
@@ -11,7 +12,8 @@ final resourcesRepositoryProvider = Provider<ResourcesRepository>(
 /// see (facilitator guide, examination files, answer keys) is dropped even if
 /// the server were to send it.
 final myResourcesProvider =
-    FutureProvider.autoDispose<List<ResourceAssignmentRecord>>((ref) async {
+    FutureProvider<List<ResourceAssignmentRecord>>((ref) async {
+  ref.watch(currentUserIdProvider);
   const hidden = {
     ResourceCategory.facilitatorGuide,
     ResourceCategory.examination,

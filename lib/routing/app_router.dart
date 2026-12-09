@@ -1,6 +1,7 @@
 import '../features/auth/presentation/forgot_password_page.dart';
 import '../features/certificates/presentation/certificates_page.dart';
 import '../features/assessments/assessments_page.dart';
+import '../features/progress/presentation/competencies_page.dart';
 import '../features/help/presentation/help_page.dart';
 import '../features/notifications/presentation/notifications_page.dart';
 import 'package:flutter/material.dart';
@@ -197,6 +198,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.menteeCertificates,
         builder: (context, state) => const CertificatesPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.menteeCompetencies,
+        builder: (context, state) => const CompetenciesPage(),
       ),
       GoRoute(
         path: AppRoutes.mentorLogbookReview,

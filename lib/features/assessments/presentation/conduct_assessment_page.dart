@@ -30,17 +30,11 @@ class ConductAssessmentPage extends ConsumerStatefulWidget {
 class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
   late String _selectedArea = kAssessmentAreas.first;
   int? _selectedAreaId;
-  bool _prerequisitesMet = true;
-
-  final Map<String, int> _criteriaScores = {
-    for (final c in kAssessmentCriteria) c: 75,
-  };
 
   final Map<String, bool> _checklist = {
-    for (final item in kAssessmentChecklist) item: true,
+    for (final item in kAssessmentChecklist) item: false,
   };
 
-  final TextEditingController _theoryScoreController = TextEditingController(text: '85');
   final TextEditingController _feedbackController = TextEditingController();
 
   bool _saving = false;
@@ -55,7 +49,6 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
 
   @override
   void dispose() {
-    _theoryScoreController.dispose();
     _feedbackController.dispose();
     super.dispose();
   }
@@ -83,18 +76,6 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
     } catch (_) {
       // Static fallback
     }
-  }
-
-  double get _averageCriteriaScore {
-    if (_criteriaScores.isEmpty) return 0.0;
-    final total = _criteriaScores.values.fold<int>(0, (s, v) => s + v);
-    return total / _criteriaScores.length;
-  }
-
-  Color _scoreColor(int score) {
-    if (score >= 80) return Colors.green.shade600;
-    if (score >= 60) return AppColors.primary;
-    return Colors.orange.shade700;
   }
 
   Future<void> _submitEvaluation({required bool finalizeSignOff}) async {
@@ -133,19 +114,9 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
       final facilityId = widget.facilityId ?? 1;
       final cycleId = widget.cycleId ?? 1;
 
-      final criteriaList = _criteriaScores.entries
-          .map((e) => AssessmentCriterionScore(criterion: e.key, score: e.value.toDouble()))
-          .toList();
-
       final checklistList = _checklist.entries
           .map((e) => AssessmentChecklistItem(item: e.key, checked: e.value))
           .toList();
-
-      double? theoryScore;
-      final rawTheory = _theoryScoreController.text.trim();
-      if (rawTheory.isNotEmpty) {
-        theoryScore = double.tryParse(rawTheory);
-      }
 
       await ref.read(assessmentsRepositoryProvider).conductEvaluation(
             menteeId: widget.menteeId,
@@ -155,10 +126,10 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
             cycleId: cycleId,
             thematicAreaId: _selectedAreaId,
             thematicAreaName: _selectedArea,
-            prerequisitesMet: _prerequisitesMet,
-            criteriaScores: criteriaList,
+            prerequisitesMet: true,
+            criteriaScores: const [],
             checklistItems: checklistList,
-            theoryScore: theoryScore,
+            theoryScore: null,
             feedback: _feedbackController.text.trim(),
             finalizeSignOff: finalizeSignOff,
           );
@@ -238,7 +209,7 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '${_averageCriteriaScore.round()}% avg',
+                    '${_checklist.values.where((v) => v).length}/${_checklist.length} checked',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
@@ -297,94 +268,16 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
                     },
                   ),
           ),
-          const SizedBox(height: 16),
-
-          // Prerequisites Toggle
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: AppColors.primary,
-              title: const Text(
-                'Clinical Prerequisites Verified',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-              subtitle: Text(
-                'Mentee has completed required clinical hours and core training.',
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-              ),
-              value: _prerequisitesMet,
-              onChanged: (val) => setState(() => _prerequisitesMet = val),
-            ),
-          ),
           const SizedBox(height: 20),
 
-          // Criteria Scoring Section
+          // Procedural Checklist Section
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildSectionHeader(context, 'Core Competency Criteria'),
-              Text(
-                'Avg: ${_averageCriteriaScore.round()}%',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: _scoreColor(_averageCriteriaScore.round()),
-                ),
+              _buildSectionHeader(
+                context,
+                'Procedural Checklist (${_checklist.values.where((v) => v).length}/${_checklist.length})',
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                for (final c in _criteriaScores.keys) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          c,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: _scoreColor(_criteriaScores[c]!).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${_criteriaScores[c]}%',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: _scoreColor(_criteriaScores[c]!),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _criteriaScores[c]!.toDouble(),
-                    min: 0,
-                    max: 100,
-                    divisions: 20,
-                    activeColor: _scoreColor(_criteriaScores[c]!),
-                    onChanged: (v) => setState(() => _criteriaScores[c] = v.round()),
-                  ),
-                  if (c != _criteriaScores.keys.last) const Divider(height: 12),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // Clinical Checklist Section
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildSectionHeader(context, 'Procedural Checklist'),
               TextButton(
                 onPressed: () {
                   final allChecked = _checklist.values.every((v) => v);
@@ -412,67 +305,6 @@ class _ConductAssessmentPageState extends ConsumerState<ConductAssessmentPage> {
                     value: _checklist[item],
                     onChanged: (val) => setState(() => _checklist[item] = val ?? false),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // Theory Score Section
-          _buildSectionHeader(context, 'Theory Exam Evaluation (Optional)'),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _theoryScoreController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Theory Score (%)',
-                      hintText: 'e.g. 85',
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Builder(
-                  builder: (_) {
-                    final score = double.tryParse(_theoryScoreController.text) ?? 0.0;
-                    final passed = score >= 80;
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: passed
-                            ? Colors.green.shade50
-                            : Colors.orange.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: passed ? Colors.green.shade300 : Colors.orange.shade300,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            passed ? Icons.check_circle : Icons.info_outline,
-                            size: 18,
-                            color: passed ? Colors.green.shade700 : Colors.orange.shade800,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            passed ? 'Pass (>= 80%)' : 'Below 80%',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: passed ? Colors.green.shade800 : Colors.orange.shade900,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
               ],
             ),
           ),

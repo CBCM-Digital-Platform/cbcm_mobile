@@ -19,6 +19,7 @@ class AssessmentsPage extends ConsumerStatefulWidget {
     this.facilityId,
     this.cycleId,
     this.thematicAreaId,
+    this.embedded = false,
   });
 
   /// Set by a mentor; null when a mentee views her own.
@@ -27,6 +28,7 @@ class AssessmentsPage extends ConsumerStatefulWidget {
   final int? facilityId;
   final int? cycleId;
   final int? thematicAreaId;
+  final bool embedded;
 
   @override
   ConsumerState<AssessmentsPage> createState() => _AssessmentsPageState();
@@ -47,97 +49,84 @@ class _AssessmentsPageState extends ConsumerState<AssessmentsPage> {
     final myId = myIdAsync.isLoading ? null : myIdAsync.value;
     final targetId = widget.menteeId ?? myId;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Text(
-          isMentor
-              ? 'Assessments: ' + (widget.menteeName ?? 'Mentee')
-              : 'My Competency Assessments',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      floatingActionButton: isMentor && widget.menteeId != null
-          ? FloatingActionButton.extended(
-              heroTag: 'conduct_assessment_fab',
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_task),
-              label: const Text('Conduct Evaluation'),
-              onPressed: () {
-                Navigator.of(context, rootNavigator: true).push(
-                  MaterialPageRoute(
-                    builder: (_) => ConductAssessmentPage(
-                      menteeId: widget.menteeId!,
-                      menteeName: widget.menteeName ?? 'Mentee',
-                      facilityId: widget.facilityId,
-                      cycleId: widget.cycleId,
-                      thematicAreaId: widget.thematicAreaId,
-                    ),
-                  ),
-                );
-              },
-            )
-          : null,
-      body: targetId == null
-          ? const Center(child: CircularProgressIndicator())
-          : ref.watch(assessmentsProvider(targetId)).when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 48, color: AppColors.destructive),
-                        const SizedBox(height: 12),
-                        const Text('Could not load assessments.'),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: () => ref.invalidate(assessmentsProvider(targetId)),
-                          child: const Text('Try again'),
-                        ),
-                      ],
-                    ),
+    final body = targetId == null
+        ? const Center(child: CircularProgressIndicator())
+        : ref.watch(assessmentsProvider(targetId)).when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          size: 48, color: AppColors.destructive),
+                      const SizedBox(height: 12),
+                      const Text('Could not load assessments.'),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () =>
+                            ref.invalidate(assessmentsProvider(targetId)),
+                        child: const Text('Try again'),
+                      ),
+                    ],
                   ),
                 ),
-                data: (allList) {
-                  final filtered = allList.where((a) {
-                    if (_selectedFilter == 'finalized') return a.isFinalized;
-                    if (_selectedFilter == 'draft') return !a.isFinalized;
-                    return true;
-                  }).toList();
+              ),
+              data: (rawList) {
+                final allList = widget.thematicAreaId == null
+                    ? rawList
+                    : [
+                        for (final a in rawList)
+                          if (a.thematicAreaId == null ||
+                              a.thematicAreaId == widget.thematicAreaId)
+                            a,
+                      ];
+                final filtered = allList.where((a) {
+                  if (_selectedFilter == 'finalized') return a.isFinalized;
+                  if (_selectedFilter == 'draft') return !a.isFinalized;
+                  return true;
+                }).toList();
 
-                  final finalizedCount = allList.where((a) => a.isFinalized).length;
-                  final avgScore = allList.isEmpty
-                      ? 0.0
-                      : allList.fold<double>(0.0, (s, a) => s + a.displayScore) / allList.length;
+                final finalizedCount =
+                    allList.where((a) => a.isFinalized).length;
+                final avgScore = allList.isEmpty
+                    ? 0.0
+                    : allList.fold<double>(0.0, (s, a) => s + a.displayScore) /
+                        allList.length;
 
-                  return RefreshIndicator(
-                    onRefresh: () async => ref.invalidate(assessmentsProvider(targetId)),
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                      children: [
-                        AppCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              _statItem(
-                                context,
-                                label: 'Total',
-                                value: allList.length.toString(),
-                                color: AppColors.primary,
-                              ),
-                              Container(height: 32, width: 1, color: theme.dividerColor),
-                              _statItem(
-                                context,
-                                label: 'Finalized',
-                                value: finalizedCount.toString(),
-                                color: Colors.green.shade600,
-                              ),
-                              Container(height: 32, width: 1, color: theme.dividerColor),
+                return RefreshIndicator(
+                  onRefresh: () async =>
+                      ref.invalidate(assessmentsProvider(targetId)),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                    children: [
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 14),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _statItem(
+                              context,
+                              label: 'Total',
+                              value: allList.length.toString(),
+                              color: AppColors.primary,
+                            ),
+                            Container(
+                                height: 32,
+                                width: 1,
+                                color: theme.dividerColor),
+                            _statItem(
+                              context,
+                              label: 'Finalized',
+                              value: finalizedCount.toString(),
+                              color: Colors.green.shade600,
+                            ),
+                            Container(
+                                height: 32,
+                                width: 1,
+                                color: theme.dividerColor),
                               _statItem(
                                 context,
                                 label: 'Avg Score',
@@ -205,7 +194,44 @@ class _AssessmentsPageState extends ConsumerState<AssessmentsPage> {
                     ),
                   );
                 },
-              ),
+              );
+
+    if (widget.embedded) return body;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: Text(
+          isMentor
+              ? 'Assessments: ' + (widget.menteeName ?? 'Mentee')
+              : 'My Competency Assessments',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      floatingActionButton: isMentor && widget.menteeId != null
+          ? FloatingActionButton.extended(
+              heroTag: 'conduct_assessment_fab',
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_task),
+              label: const Text('Conduct Evaluation'),
+              onPressed: () {
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(
+                    builder: (_) => ConductAssessmentPage(
+                      menteeId: widget.menteeId!,
+                      menteeName: widget.menteeName ?? 'Mentee',
+                      facilityId: widget.facilityId,
+                      cycleId: widget.cycleId,
+                      thematicAreaId: widget.thematicAreaId,
+                    ),
+                  ),
+                );
+              },
+            )
+          : null,
+      body: body,
     );
   }
 

@@ -30,6 +30,7 @@ class AppRoutes {
   static const menteeLogbookDetail = '/mentee/logbook-detail';
   static const menteeAssessments = '/assessments';
   static const menteeCertificates = '/certificates';
+  static const menteeCompetencies = '/mentee/competencies';
 
   // Mentor (inside the bottom navigation bar)
   static const mentorDashboard = '/mentor/dashboard';

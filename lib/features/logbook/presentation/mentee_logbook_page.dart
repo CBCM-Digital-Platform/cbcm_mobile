@@ -9,7 +9,9 @@ import 'edit_logbook_sheet.dart';
 import 'mentee_logbook_detail_page.dart';
 
 class MenteeLogbookPage extends ConsumerStatefulWidget {
-  const MenteeLogbookPage({super.key});
+  const MenteeLogbookPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<MenteeLogbookPage> createState() => _MenteeLogbookPageState();
@@ -26,11 +28,13 @@ class _MenteeLogbookPageState extends ConsumerState<MenteeLogbookPage> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('Clinical Logbook'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Clinical Logbook'),
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+            ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'record_logbook_fab',
         backgroundColor: AppColors.primary,

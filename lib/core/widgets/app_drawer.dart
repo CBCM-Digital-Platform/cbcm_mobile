@@ -224,17 +224,19 @@ class AppDrawer extends ConsumerWidget {
                       }
                     },
                   ),
-                  _DrawerItem(
-                    icon: Icons.trending_up_outlined,
-                    title: 'Module Learning Progress',
-                    onTap: () async {
-                      final navContext = rootNavigatorKey.currentContext ?? context;
-                      Navigator.of(context).pop();
-                      if (isMentor) {
+                  if (isMentor)
+                    _DrawerItem(
+                      icon: Icons.trending_up_outlined,
+                      title: 'Module Learning Progress',
+                      onTap: () async {
+                        final navContext =
+                            rootNavigatorKey.currentContext ?? context;
+                        Navigator.of(context).pop();
                         final picked = await MenteePickerSheet.show(
                           navContext,
                           title: 'Select Mentee for Module Progress',
-                          subtitle: 'View module assignments and completion progress',
+                          subtitle:
+                              'View module assignments and completion progress',
                         );
                         if (picked != null) {
                           rootNavigatorKey.currentState?.push(
@@ -246,11 +248,19 @@ class AppDrawer extends ConsumerWidget {
                             ),
                           );
                         }
-                      } else {
-                        navContext.go(AppRoutes.menteeLearn);
-                      }
-                    },
-                  ),
+                      },
+                    ),
+                  if (!isMentor)
+                    _DrawerItem(
+                      icon: Icons.insights_outlined,
+                      title: 'My Competencies',
+                      onTap: () {
+                        final navContext =
+                            rootNavigatorKey.currentContext ?? context;
+                        Navigator.of(context).pop();
+                        navContext.push(AppRoutes.menteeCompetencies);
+                      },
+                    ),
                   _DrawerItem(
                     icon: Icons.verified_outlined,
                     title: 'Certificates',

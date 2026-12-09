@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_drawer.dart';
 import '../../../../core/widgets/main_app_bar.dart';
+import '../../../mentor/mentees/data/assigned_mentees_provider.dart';
 import '../data/sessions_repository_provider.dart';
 import '../domain/session_model.dart';
 import 'meeting_launcher.dart';
@@ -39,154 +40,136 @@ class MentorSessionsPage extends ConsumerStatefulWidget {
 }
 
 class _MentorSessionsPageState extends ConsumerState<MentorSessionsPage> {
-  int _selectedTab = 0; // 0 = Upcoming, 1 = Past
+  int? _selectedMenteeId; // null = All Mentees
 
   @override
   Widget build(BuildContext context) {
     final sessionsAsync = ref.watch(mentorSessionsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final menteesAsync = ref.watch(assignedMenteesProvider);
+    final mentees = menteesAsync.value ?? const <AssignedMentee>[];
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = theme.colorScheme.onSurfaceVariant;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      drawer: const AppDrawer(),
-      appBar: const MainAppBar(
-        title: 'Clinical Sessions',
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'mentor_sessions_fab',
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Schedule Session'),
-        onPressed: () async {
-          await ScheduleSessionSheet.show(context);
-          ref.invalidate(mentorSessionsProvider);
-        },
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async => ref.invalidate(mentorSessionsProvider),
+    final menteeMap = <int, String>{
+      for (final m in mentees) m.id: m.fullName,
+    };
+    for (final s in sessionsAsync.value ?? const <SessionModel>[]) {
+      final name = s.menteeName;
+      if (name != null &&
+          name.isNotEmpty &&
+          !menteeMap.containsKey(s.menteeId)) {
+        menteeMap[s.menteeId] = name;
+      }
+    }
+
+    Future<void> refresh() async {
+      ref.invalidate(mentorSessionsProvider);
+      ref.invalidate(assignedMenteesProvider);
+    }
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        drawer: const AppDrawer(),
+        appBar: const MainAppBar(title: 'Clinical Sessions'),
+        floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'mentor_sessions_fab',
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add),
+          label: const Text('Schedule Session'),
+          onPressed: () async {
+            await ScheduleSessionSheet.show(
+              context,
+              menteeId: _selectedMenteeId,
+              menteeName: _selectedMenteeId != null
+                  ? menteeMap[_selectedMenteeId!]
+                  : null,
+            );
+            ref.invalidate(mentorSessionsProvider);
+          },
+        ),
+        body: SafeArea(
           child: Column(
             children: [
-              // Segmented Tab Filter
               Container(
-                margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface : Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(12),
-                  border: isDark ? Border.all(color: AppColors.darkBorder) : null,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _buildTabButton('Upcoming', 0, isDark),
+                  color: theme.cardColor,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isDark
+                          ? AppColors.darkBorder
+                          : const Color(0xFFE5E7EB),
                     ),
-                    Expanded(
-                      child: _buildTabButton('Past & Completed', 1, isDark),
+                  ),
+                ),
+                child: TabBar(
+                  indicatorColor: AppColors.primary,
+                  indicatorWeight: 3,
+                  labelColor: AppColors.primary,
+                  unselectedLabelColor: muted,
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  tabs: const [
+                    Tab(
+                      icon: Icon(Icons.event_available_outlined, size: 19),
+                      text: 'Upcoming',
+                    ),
+                    Tab(
+                      icon: Icon(Icons.history_outlined, size: 19),
+                      text: 'Past & Completed',
                     ),
                   ],
                 ),
               ),
-
-              // Sessions list
-              Expanded(
-                child: sessionsAsync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+              if (menteeMap.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        const Text('Could not load sessions'),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(mentorSessionsProvider),
-                          child: const Text('Retry'),
+                        ChoiceChip(
+                          label: Text('All Mentees (${menteeMap.length})'),
+                          selected: _selectedMenteeId == null,
+                          onSelected: (_) =>
+                              setState(() => _selectedMenteeId = null),
                         ),
+                        const SizedBox(width: 8),
+                        for (final e in menteeMap.entries) ...[
+                          ChoiceChip(
+                            label: Text(e.value),
+                            selected: _selectedMenteeId == e.key,
+                            onSelected: (_) =>
+                                setState(() => _selectedMenteeId = e.key),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                       ],
                     ),
                   ),
-                  data: (sessions) {
-                    final now = DateTime.now();
-                    final filtered = sessions.where((s) {
-                      if (_selectedTab == 0) {
-                        return !s.isCancelled &&
-                            !s.isCompleted &&
-                            (s.scheduledStartTime.isAfter(now.subtract(const Duration(hours: 1))) ||
-                                s.isInProgress);
-                      } else {
-                        return s.isCompleted ||
-                            s.isCancelled ||
-                            s.scheduledStartTime.isBefore(now.subtract(const Duration(hours: 1)));
-                      }
-                    }).toList();
-
-                    if (filtered.isEmpty) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                _selectedTab == 0
-                                    ? Icons.event_available_outlined
-                                    : Icons.history_outlined,
-                                size: 54,
-                                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade400,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _selectedTab == 0
-                                    ? 'No upcoming sessions'
-                                    : 'No past sessions found',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? AppColors.darkTextPrimary : Colors.grey.shade700,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                _selectedTab == 0
-                                    ? 'Tap "Schedule Session" below to set up supervision.'
-                                    : 'Completed sessions will appear here.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-
-                    return ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final session = filtered[index];
-                        return SessionCard(
-                          session: session,
-                          onReschedule: () async {
-                            await ScheduleSessionSheet.show(
-                              context,
-                              menteeName: session.menteeName,
-                              menteeId: session.menteeId,
-                              assignmentId: session.assignmentId,
-                              rescheduleSession: session,
-                            );
-                            ref.invalidate(mentorSessionsProvider);
-                          },
-                        );
-                      },
-                    );
-                  },
+                ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _buildSessionsList(
+                      sessionsAsync,
+                      upcomingOnly: true,
+                      isDark: isDark,
+                      onRefresh: refresh,
+                    ),
+                    _buildSessionsList(
+                      sessionsAsync,
+                      upcomingOnly: false,
+                      isDark: isDark,
+                      onRefresh: refresh,
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -196,39 +179,129 @@ class _MentorSessionsPageState extends ConsumerState<MentorSessionsPage> {
     );
   }
 
-  Widget _buildTabButton(String label, int index, bool isDark) {
-    final isSelected = _selectedTab == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTab = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? AppColors.primary : Colors.white)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
+  Widget _buildSessionsList(
+    AsyncValue<List<SessionModel>> sessionsAsync, {
+    required bool upcomingOnly,
+    required bool isDark,
+    required Future<void> Function() onRefresh,
+  }) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: sessionsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 80),
+            Center(
+              child: Column(
+                children: [
+                  const Text('Could not load sessions'),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => ref.invalidate(mentorSessionsProvider),
+                    child: const Text('Retry'),
                   ),
-                ]
-              : null,
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected
-                  ? (isDark ? Colors.white : AppColors.primary)
-                  : (isDark ? AppColors.darkTextSecondary : Colors.grey.shade700),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
+        data: (allSessions) {
+          final now = DateTime.now();
+          final cutoff = now.subtract(const Duration(hours: 1));
+          final sessions = _selectedMenteeId == null
+              ? allSessions
+              : [
+                  for (final s in allSessions)
+                    if (s.menteeId == _selectedMenteeId) s,
+                ];
+          final filtered = sessions.where((s) {
+            if (upcomingOnly) {
+              return !s.isCancelled &&
+                  !s.isCompleted &&
+                  (s.scheduledStartTime.isAfter(cutoff) || s.isInProgress);
+            }
+            return s.isCompleted ||
+                s.isCancelled ||
+                s.scheduledStartTime.isBefore(cutoff);
+          }).toList();
+
+          if (filtered.isEmpty) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(24),
+              children: [
+                const SizedBox(height: 60),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      upcomingOnly
+                          ? Icons.event_available_outlined
+                          : Icons.history_outlined,
+                      size: 54,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      upcomingOnly
+                          ? 'No upcoming sessions'
+                          : 'No past sessions found',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      upcomingOnly
+                          ? 'Tap "+ Schedule Session" below to set up supervision.'
+                          : 'Completed sessions will appear here.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : Colors.grey.shade600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+            itemCount: filtered.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final session = filtered[index];
+              return SessionCard(
+                session: session,
+                onReschedule: upcomingOnly
+                    ? () async {
+                        await ScheduleSessionSheet.show(
+                          context,
+                          menteeName: session.menteeName,
+                          menteeId: session.menteeId,
+                          assignmentId: session.assignmentId,
+                          rescheduleSession: session,
+                        );
+                        ref.invalidate(mentorSessionsProvider);
+                      }
+                    : null,
+              );
+            },
+          );
+        },
       ),
     );
   }

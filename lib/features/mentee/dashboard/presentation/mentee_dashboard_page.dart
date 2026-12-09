@@ -11,6 +11,7 @@ import '../../../../core/widgets/main_app_bar.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../../../routing/app_routes.dart';
 import '../../../logbook/data/logbook_providers.dart';
+import '../../learning/data/module_completion_repository.dart';
 import '../../learning/domain/curriculum.dart';
 import '../../learning/presentation/curriculum_controller.dart';
 import '../../learning/presentation/learning_flow_navigator.dart';
@@ -23,8 +24,7 @@ import '../../../mentor/sessions/presentation/schedule_session_sheet.dart';
 import '../../../mentor/sessions/presentation/meeting_launcher.dart';
 import '../../../mentor/sessions/presentation/session_detail_page.dart';
 import '../../../mentor/sessions/domain/session_model.dart';
-import '../../../messaging/data/temporary_contacts.dart';
-import '../../../messaging/presentation/contact_picker.dart';
+import '../../../messaging/data/messaging_providers.dart';
 import '../../../progress/data/progress_repository.dart';
 
 final _userNameProvider = FutureProvider.autoDispose((ref) async {
@@ -32,11 +32,17 @@ final _userNameProvider = FutureProvider.autoDispose((ref) async {
   return (await storage.read(StorageKeys.userName)) ?? 'there';
 });
 
-({String cycleName, String thematicAreaName}) _resolveAssignmentMeta(
+({String cycleName, String thematicAreaName, int activeCyclesCount})
+    _resolveAssignmentMeta(
   WidgetRef ref, {
   CurriculumProgress? curriculum,
   List<ResourceAssignmentRecord> records = const [],
 }) {
+  final userId = ref.watch(currentUserIdProvider).value;
+  final enrolled = userId != null
+      ? (ref.watch(menteeEnrolledCoursesProvider(userId)).value ??
+          const <EnrolledCourse>[])
+      : const <EnrolledCourse>[];
   final assignments = ref.watch(mentorAssignmentsProvider).value ?? const [];
   final cycleMapLookup =
       ref.watch(cycleNamesProvider).asData?.value ?? const <int, String>{};
@@ -44,92 +50,111 @@ final _userNameProvider = FutureProvider.autoDispose((ref) async {
       ref.watch(thematicAreaNamesProvider).asData?.value ??
           const <int, String>{};
 
-  String cycleName = '';
-  int? cycleId;
-  String thematicAreaName = '';
-  int? thematicAreaId;
+  final activeCycleIds = <int>{};
+  final cycleNames = <String>{};
+  final thematicNames = <String>{
+    for (final c in enrolled)
+      if (c.name.trim().isNotEmpty) c.name.trim(),
+  };
 
   for (final a in assignments) {
-    if (cycleId == null) {
-      final cycleMap = a['cycle'] is Map
-          ? a['cycle'] as Map
-          : (a['mentorship_cycle'] is Map
-              ? a['mentorship_cycle'] as Map
-              : null);
-      final cycleIdNum =
-          (cycleMap?['id'] ?? a['cycle_id'] ?? a['cycleId']) as num?;
-      if (cycleIdNum != null) cycleId = cycleIdNum.toInt();
-
-      final rawName = (cycleMap?['name'] ??
-              cycleMap?['title'] ??
-              a['cycle_name'] ??
-              a['cycleName'] ??
-              '')
-          .toString()
-          .trim();
-      if (rawName.isNotEmpty) cycleName = rawName;
+    final status = (a['status'] ?? '').toString().toLowerCase();
+    if (status == 'revoked' ||
+        status == 'cancelled' ||
+        status == 'inactive' ||
+        status == 'completed') {
+      continue;
     }
 
-    if (thematicAreaName.isEmpty) {
-      final thematicMap = a['thematic_area'] is Map
-          ? a['thematic_area'] as Map
-          : (a['thematicArea'] is Map ? a['thematicArea'] as Map : null);
-      final tIdNum = (thematicMap?['id'] ??
-          a['thematic_area_id'] ??
-          a['thematicAreaId']) as num?;
-      if (tIdNum != null && thematicAreaId == null) {
-        thematicAreaId = tIdNum.toInt();
-      }
-
-      thematicAreaName = (thematicMap?['name'] ??
-              thematicMap?['title'] ??
-              thematicMap?['code'] ??
-              a['thematic_area_name'] ??
-              a['thematicAreaName'] ??
-              '')
-          .toString()
-          .trim();
+    final cycleMap = a['cycle'] is Map
+        ? a['cycle'] as Map
+        : (a['mentorship_cycle'] is Map
+            ? a['mentorship_cycle'] as Map
+            : null);
+    final cycleStatus =
+        (cycleMap?['status'] ?? '').toString().toLowerCase();
+    if (cycleStatus == 'completed' ||
+        cycleStatus == 'archived' ||
+        cycleStatus == 'inactive' ||
+        cycleMap?['is_active'] == false) {
+      continue;
     }
-  }
 
-  if (cycleId != null &&
-      (cycleName.isEmpty ||
-          cycleName.startsWith('Cycle ') ||
-          cycleName.startsWith('Cycle #'))) {
-    final fromMap = cycleMapLookup[cycleId];
-    if (fromMap != null && fromMap.isNotEmpty) {
-      cycleName = fromMap;
-    } else {
-      final byId = ref.watch(cycleNameByIdProvider(cycleId)).asData?.value;
-      if (byId != null && byId.isNotEmpty) {
-        cycleName = byId;
+    final cycleIdNum =
+        (cycleMap?['id'] ?? a['cycle_id'] ?? a['cycleId']) as num?;
+    final cid = cycleIdNum?.toInt();
+    if (cid != null && cid > 0) activeCycleIds.add(cid);
+
+    var rawCycleName = (cycleMap?['name'] ??
+            cycleMap?['title'] ??
+            a['cycle_name'] ??
+            a['cycleName'] ??
+            '')
+        .toString()
+        .trim();
+    if (cid != null &&
+        (rawCycleName.isEmpty ||
+            rawCycleName.startsWith('Cycle ') ||
+            rawCycleName.startsWith('Cycle #'))) {
+      final fromMap = cycleMapLookup[cid];
+      if (fromMap != null && fromMap.isNotEmpty) {
+        rawCycleName = fromMap;
+      } else {
+        final byId = ref.watch(cycleNameByIdProvider(cid)).asData?.value;
+        if (byId != null && byId.isNotEmpty) {
+          rawCycleName = byId;
+        }
       }
     }
+    if (rawCycleName.isNotEmpty) cycleNames.add(rawCycleName);
+
+    final thematicMap = a['thematic_area'] is Map
+        ? a['thematic_area'] as Map
+        : (a['thematicArea'] is Map ? a['thematicArea'] as Map : null);
+    final tIdNum = (thematicMap?['id'] ??
+        a['thematic_area_id'] ??
+        a['thematicAreaId']) as num?;
+    final tid = tIdNum?.toInt();
+    var tName = (thematicMap?['name'] ??
+            thematicMap?['title'] ??
+            thematicMap?['code'] ??
+            a['thematic_area_name'] ??
+            a['thematicAreaName'] ??
+            '')
+        .toString()
+        .trim();
+    if (tName.isEmpty && tid != null) {
+      tName = thematicMapLookup[tid] ?? '';
+    }
+    if (tName.isNotEmpty) thematicNames.add(tName);
   }
 
-  if (thematicAreaName.isEmpty && thematicAreaId != null) {
-    thematicAreaName = thematicMapLookup[thematicAreaId] ?? '';
-  }
-
-  if (thematicAreaName.isEmpty) {
+  if (thematicNames.isEmpty) {
     for (final rec in records) {
       final t = rec.resource?.thematicAreaName.trim();
       if (t != null && t.isNotEmpty) {
-        thematicAreaName = t;
-        break;
+        thematicNames.add(t);
       }
     }
   }
 
-  if (thematicAreaName.isEmpty && curriculum != null) {
+  if (thematicNames.isEmpty && curriculum != null) {
     final chTitle = curriculum.activeChapter?.title ??
         (curriculum.chapters.isNotEmpty ? curriculum.chapters.first.title : '');
     if (chTitle.isNotEmpty && chTitle != 'Core Curriculum') {
-      thematicAreaName = chTitle;
+      thematicNames.add(chTitle);
     }
   }
 
-  return (cycleName: cycleName, thematicAreaName: thematicAreaName);
+  final count = activeCycleIds.isNotEmpty
+      ? activeCycleIds.length
+      : cycleNames.length;
+
+  return (
+    cycleName: cycleNames.join(' • '),
+    thematicAreaName: thematicNames.join(' • '),
+    activeCyclesCount: count,
+  );
 }
 
 class MenteeDashboardPage extends ConsumerStatefulWidget {
@@ -147,7 +172,6 @@ class _MenteeDashboardPageState extends ConsumerState<MenteeDashboardPage> {
     final logbookAsync = ref.watch(menteeLogbookEntriesProvider);
 
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     final needsRevisionCount = (logbookAsync.value ?? [])
         .where((e) => e.isNeedsRevision)
@@ -231,23 +255,6 @@ class _MenteeDashboardPageState extends ConsumerState<MenteeDashboardPage> {
 
             // 4. RECENT ACTIVITY
             const _MenteeRecentActivitySection(),
-
-            const SizedBox(height: 24),
-
-            // 5. CLINICAL SUPPORT & SIMULATION
-            Text(
-              'CLINICAL SUPPORT & SIMULATION',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.8,
-                color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const _MentorPreceptorCard(),
-            const SizedBox(height: 12),
-            const _HandbookResourceCard(),
             const SizedBox(height: 20),
           ],
         ),
@@ -290,11 +297,6 @@ class _WelcomeHeroCard extends ConsumerWidget {
       records: records,
     );
     final cycleName = meta.cycleName;
-    final thematicAreaName = meta.thematicAreaName;
-
-    final tagLabel = thematicAreaName.isNotEmpty
-        ? thematicAreaName
-        : 'Clinical Mentorship';
 
     // Resolve current active resource or pre-exam objective
     final targetModuleNum = activeModule?.number;
@@ -415,35 +417,29 @@ class _WelcomeHeroCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.circle, size: 7, color: Color(0xFFFACC15)),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          tagLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, size: 7, color: Color(0xFFFACC15)),
+                    SizedBox(width: 6),
+                    Text(
+                      'Clinical Mentorship',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
               const Icon(
                 Icons.medical_services_outlined,
                 color: Colors.white38,
@@ -649,7 +645,6 @@ class _MetricsGrid extends ConsumerWidget {
     final resources = ref.watch(myResourcesProvider).value ?? [];
     final sessions = ref.watch(menteeSessionsProvider).value ?? [];
     final meta = _resolveAssignmentMeta(ref, records: resources);
-    final cycleName = meta.cycleName;
 
     return Column(
       children: [
@@ -696,8 +691,8 @@ class _MetricsGrid extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _MetricCard(
-                  label: 'Mentorship Cycle',
-                  value: cycleName.isNotEmpty ? cycleName : '—',
+                  label: 'Active Cycles',
+                  value: '${meta.activeCyclesCount}',
                   icon: Icons.school_outlined,
                   iconColor: const Color(0xFF16A34A),
                   badgeBg: const Color(0xFF16A34A).withValues(alpha: 0.12),
@@ -816,171 +811,6 @@ class _MetricCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// -------------------------------------------------------------
-// 4. CLINICAL SUPPORT & SIMULATION CARDS
-// -------------------------------------------------------------
-class _MentorPreceptorCard extends ConsumerWidget {
-  const _MentorPreceptorCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mentors = ref.watch(mentorContactsProvider);
-    final mentor = mentors.isNotEmpty ? mentors.first : null;
-    final mentorName = mentor?.fullName ?? 'Assigned Mentor';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? AppColors.darkBorder : const Color(0xFFE5E7EB)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                child: Text(
-                  mentorName.isNotEmpty ? mentorName[0].toUpperCase() : 'M',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    color: isDark ? AppColors.primaryLight : AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            mentorName,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1F2937),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.check_circle,
-                          size: 15,
-                          color: Color(0xFF16A34A),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      mentor != null
-                          ? (mentor.role.isNotEmpty ? mentor.role : 'Mentor')
-                          : 'No mentor assigned yet',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: isDark ? AppColors.darkBorder : const Color(0xFFD1D5DB)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: () {
-                    if (mentor != null) {
-                      openChatWith(context, ref, mentor);
-                    } else {
-                      context.go(AppRoutes.menteeMessages);
-                    }
-                  },
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.chat_bubble_outline,
-                          size: 16, color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1F2937)),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Message',
-                        style: TextStyle(
-                          color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1F2937),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: () async {
-                    await ScheduleSessionSheet.show(
-                      context,
-                      menteeName: mentor?.fullName,
-                    );
-                    ref.invalidate(menteeSessionsProvider);
-                  },
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.calendar_today_outlined,
-                          size: 16, color: Colors.white),
-                      SizedBox(width: 8),
-                      Text(
-                        'Schedule 1-on-1',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -1323,106 +1153,6 @@ class _MenteeScheduleCard extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _HandbookResourceCard extends StatelessWidget {
-  const _HandbookResourceCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE5E7EB),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkElevatedSurface : const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.folder_open_outlined,
-              color: isDark ? AppColors.pageIndicator : const Color(0xFF1D4ED8),
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Clinical Learning Resources',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? AppColors.darkTextPrimary : const Color(0xFF1F2937),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Browse guidelines, protocols, and reference materials',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          InkWell(
-            onTap: () => context.go(AppRoutes.menteeResources),
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Text(
-                    'Open',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  SizedBox(width: 2),
-                  Icon(
-                    Icons.arrow_forward_ios,
-                    size: 11,
-                    color: AppColors.primary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -13,7 +13,7 @@ import '../../sessions/presentation/schedule_session_sheet.dart';
 import '../data/assigned_mentees_provider.dart';
 import '../../../assessments/assessments_page.dart';
 import '../../../progress/data/progress_repository.dart';
-import '../../../progress/presentation/mentee_progress_card.dart';
+import '../../../progress/presentation/competencies_page.dart';
 import 'learning_access_page.dart';
 
 class MenteesPage extends ConsumerStatefulWidget {
@@ -652,21 +652,6 @@ class _MenteeCard extends ConsumerWidget {
               ),
               const SizedBox(height: 18),
 
-              // Clinical Progress Section
-              Text(
-                'Clinical & Curriculum Progress',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : Colors.grey.shade800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              MenteeProgressCard(menteeId: mentee.id),
-              const SizedBox(height: 16),
-
-              const SizedBox(height: 16),
-
               // Action Buttons
               SizedBox(
                 width: double.infinity,
@@ -689,6 +674,25 @@ class _MenteeCard extends ConsumerWidget {
                               : mentee.cycleName,
                           facilityId: mentee.facilityId,
                           assignmentId: mentee.assignmentId,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: 'Competency & Progress',
+                  icon: const Icon(Icons.insights_outlined, size: 18),
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => CompetenciesPage(
+                          menteeId: mentee.id,
+                          title: '${mentee.fullName} — Progress',
                         ),
                       ),
                     );
