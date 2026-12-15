@@ -48,7 +48,6 @@ import '../../messaging/data/messaging_providers.dart';
 import '../../messaging/data/temporary_contacts.dart';
 import '../../messaging/domain/message_models.dart';
 import '../../messaging/presentation/chat_page.dart';
-import '../../messaging/presentation/contact_picker.dart';
 import '../../messaging/presentation/conversations_page.dart';
 import '../data/notifications_repository.dart';
 import '../domain/app_notification.dart';
@@ -312,7 +311,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _run(
     BuildContext context,
-    WidgetRef ref,
+    ProviderContainer ref,
     Future<void> Function() action,
   ) async {
     try {
@@ -346,7 +345,8 @@ class _NotificationTile extends ConsumerWidget {
     return null;
   }
 
-  Future<AssignedMentee?> _findMentee(WidgetRef ref, AppNotification item) async {
+  Future<AssignedMentee?> _findMentee(
+      ProviderContainer ref, AppNotification item) async {
     try {
       List<AssignedMentee> mentees = ref.read(assignedMenteesProvider).value ?? [];
       if (mentees.isEmpty) {
@@ -370,7 +370,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openExactResource(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     Resource r, {
     required bool isMentor,
   }) async {
@@ -476,7 +476,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openLogbook(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -516,7 +516,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openSession(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -568,7 +568,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openAssessments(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -656,7 +656,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openLearning(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -735,7 +735,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openResources(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -813,7 +813,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openCertificates(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -859,7 +859,8 @@ class _NotificationTile extends ConsumerWidget {
     }
   }
 
-  void _handleTap(BuildContext context, WidgetRef ref) async {
+  void _handleTap(BuildContext context, WidgetRef widgetRef) async {
+    final ref = ProviderScope.containerOf(context, listen: false);
     onTapProcessed?.call();
     final repo = ref.read(notificationsRepositoryProvider);
     if (!item.isRead) {
@@ -926,7 +927,36 @@ class _NotificationTile extends ConsumerWidget {
       return;
     }
 
-    // 8. Mentorship Cycles & Fallback
+    // 8. Mentorship Cycles & Assignments
+    if (t.contains('cycle') ||
+        t.contains('assign') ||
+        (item.referenceType?.toLowerCase().contains('cycle') ?? false) ||
+        (item.referenceType?.toLowerCase().contains('assign') ?? false)) {
+      if (isMentor) {
+        final mentee = await _findMentee(ref, item);
+        if (mentee != null) {
+          nav.push(MaterialPageRoute(
+            builder: (_) => LearningAccessPage(
+              mentee.id,
+              mentee.fullName,
+              thematicAreaId: mentee.thematicAreaId,
+              thematicAreaName: mentee.thematicAreaName,
+              cycleId: mentee.cycleId,
+              cycleName: mentee.cycleName,
+              facilityId: mentee.facilityId,
+              assignmentId: mentee.assignmentId,
+            ),
+          ));
+          return;
+        }
+      }
+      nav.push(MaterialPageRoute(
+        builder: (_) => const ResourcesPage(),
+      ));
+      return;
+    }
+
+    // 9. Fallback
     nav.push(MaterialPageRoute(
       builder: (_) => isMentor ? const MentorDashboardPage() : const MenteeDashboardPage(),
     ));
@@ -934,7 +964,7 @@ class _NotificationTile extends ConsumerWidget {
 
   Future<void> _openMessageChat(
     NavigatorState nav,
-    WidgetRef ref,
+    ProviderContainer ref,
     AppNotification item,
     bool isMentor,
   ) async {
@@ -992,10 +1022,15 @@ class _NotificationTile extends ConsumerWidget {
           }
         }
         if (matchedContact != null) {
-          final activeCtx = rootNavigatorKey.currentContext;
-          if (activeCtx != null && activeCtx.mounted) {
-            await openChatWith(activeCtx, ref, matchedContact);
-          }
+          final conv = await ref
+              .read(messagingRepositoryProvider)
+              .createDirectConversation(matchedContact.id);
+          ref.invalidate(conversationsProvider);
+          await nav.push(MaterialPageRoute(
+            builder: (_) => ChatPage(
+              conversationId: conv.id,
+            ),
+          ));
           return;
         }
       }
@@ -1035,12 +1070,16 @@ class _NotificationTile extends ConsumerWidget {
           ? Theme.of(context).colorScheme.surface
           : AppColors.primary.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _handleTap(context, ref),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _handleTap(context, ref),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+                child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
@@ -1102,17 +1141,25 @@ class _NotificationTile extends ConsumerWidget {
                 size: 20,
                 color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
-              IconButton(
-                tooltip: 'Delete',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _run(context, ref, () => repo.delete(item.id)),
-                icon: const Icon(Icons.close, size: 18),
-              ),
             ],
           ),
         ),
+      ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, right: 4),
+            child: IconButton(
+              tooltip: 'Delete',
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              onPressed: () => _run(
+                  context,
+                  ProviderScope.containerOf(context, listen: false),
+                  () => repo.delete(item.id)),
+              icon: const Icon(Icons.close, size: 20),
+            ),
+          ),
+        ],
       ),
     );
   }

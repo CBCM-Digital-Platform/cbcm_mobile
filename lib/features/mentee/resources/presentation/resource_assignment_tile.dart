@@ -17,6 +17,7 @@ import '../../../resources/data/starred_resources.dart';
 import '../../../resources/domain/resource_models.dart';
 import '../../../resources/presentation/media_player_page.dart';
 import '../../learning/data/module_completion_repository.dart';
+import '../../mentorship/data/mentee_mentor_assignments_provider.dart';
 import 'protected_pdf_page.dart';
 
 String _message(Object e, String fallback) =>
@@ -225,7 +226,10 @@ class _ResourceAssignmentTileState
 
     setState(() => _completing = true);
     try {
-      await ref.read(resourcesRepositoryProvider).complete(_r.id);
+      final cycleId = await _resolveCycleId();
+      await ref
+          .read(resourcesRepositoryProvider)
+          .complete(_r.id, cycleId: cycleId);
       ref.invalidate(myResourcesProvider);
       ref.invalidate(myAssignedModulesProgressProvider);
       _snack('Marked as completed.');
@@ -234,6 +238,38 @@ class _ResourceAssignmentTileState
     } finally {
       if (mounted) setState(() => _completing = false);
     }
+  }
+
+  Future<int?> _resolveCycleId() async {
+    final direct = widget.record.cycleId;
+    if (direct != null && direct > 0) return direct;
+
+    final modules = ref.read(myAssignedModulesProgressProvider).value ??
+        const <MenteeModuleProgress>[];
+    if (_r.moduleId != null) {
+      for (final m in modules) {
+        if (m.moduleId == _r.moduleId && (m.cycleId ?? 0) > 0) {
+          return m.cycleId;
+        }
+      }
+    }
+    if (_r.thematicAreaId != null) {
+      for (final m in modules) {
+        if (m.thematicAreaId == _r.thematicAreaId && (m.cycleId ?? 0) > 0) {
+          return m.cycleId;
+        }
+      }
+    }
+
+    final assigns = await ref.read(menteeMentorAssignmentsProvider.future);
+    if (_r.thematicAreaId != null) {
+      for (final a in assigns) {
+        if (a.thematicAreaId == _r.thematicAreaId && (a.cycleId ?? 0) > 0) {
+          return a.cycleId;
+        }
+      }
+    }
+    return assigns.where((a) => (a.cycleId ?? 0) > 0).firstOrNull?.cycleId;
   }
 
   Widget _downloadButton(DownloadInfo info) {

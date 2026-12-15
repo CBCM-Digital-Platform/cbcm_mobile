@@ -104,6 +104,7 @@ class ApiEndpoints {
       '/assessments/$id/checklist-items';
   static String assessmentPracticalChecklist(int id) =>
       '/assessments/$id/practical-checklist';
+  static const practicalChecklists = '/practical-checklists';
   static String practicalChecklist(int id) => '/practical-checklists/$id';
   static String assessmentPracticalEvaluation(int id) =>
       '/assessments/$id/practical-evaluation';
@@ -125,6 +126,27 @@ class ApiEndpoints {
   static const assessmentPassingRules = '/assessment-passing-rules';
   static String assessmentPassingRule(int id) =>
       '/assessment-passing-rules/$id';
+
+  // Exams (Pre-Test / Post-Test)
+  static const exams = '/exams';
+  static const examQuestions = '/exams/questions';
+  static String exam(int examId) => '/exams/$examId';
+  static String examAttempts(int examId) => '/exams/$examId/attempts';
+  static String examAttempt(int examId, int attemptId) =>
+      '/exams/$examId/attempts/$attemptId';
+  static String examAttemptAnswer(
+          int examId, int attemptId, int questionId) =>
+      '/exams/$examId/attempts/$attemptId/answers/$questionId';
+  static String examAttemptStatus(int examId, int attemptId) =>
+      '/exams/$examId/attempts/$attemptId/status';
+  static String examAttemptSubmit(int examId, int attemptId) =>
+      '/exams/$examId/attempts/$attemptId/submit';
+  static String examSubmit(int examId) => '/exams/$examId/submit';
+  static String examMyResults(int examId) => '/exams/$examId/my-results';
+  static String examPostTestAccess(int examId, int menteeId) =>
+      '/exams/$examId/mentees/$menteeId/post-test-access';
+  static String examGrantPostTestAccess(int examId, int menteeId) =>
+      '/exams/$examId/mentees/$menteeId/grant-post-test-access';
 
   // ==========================================
   // Clinical Sessions

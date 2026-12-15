@@ -43,6 +43,8 @@ class ScheduleSessionSheet extends ConsumerStatefulWidget {
     int? menteeId,
     int? assignmentId,
     SessionModel? rescheduleSession,
+    String? initialTopic,
+    String? initialNotes,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -61,7 +63,8 @@ class ScheduleSessionSheet extends ConsumerStatefulWidget {
               )
             : null,
         initialMode: rescheduleSession?.mode,
-        initialTopic: rescheduleSession?.sessionGoals,
+        initialTopic: initialTopic ?? rescheduleSession?.sessionGoals,
+        initialNotes: initialNotes,
       ),
     );
   }
@@ -76,6 +79,7 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
 
   static const _topics = [
     '1:1 Mentoring',
+    'Practical Assessment',
     'Clinical Assessment',
     'Skills Review',
     'Fetal Monitoring',
@@ -90,6 +94,7 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
   int? _selectedAssignmentId;
   final _notesController = TextEditingController();
   bool _isSubmitting = false;
+  String? _submitError;
 
   @override
   void initState() {
@@ -103,8 +108,8 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
     if (widget.initialMode != null) {
       _sessionMode = widget.initialMode!;
     }
-    if (widget.initialTopic != null && _topics.contains(widget.initialTopic)) {
-      _selectedTopic = widget.initialTopic!;
+    if (widget.initialTopic != null && widget.initialTopic!.trim().isNotEmpty) {
+      _selectedTopic = widget.initialTopic!.trim();
     }
     if (widget.initialNotes != null) {
       _notesController.text = widget.initialNotes!;
@@ -369,11 +374,16 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
                   dropdownColor: isDark ? AppColors.darkElevatedSurface : Colors.white,
                   decoration: _fieldDecoration(),
                   items: [
-                    for (final t in _topics)
+                    for (final t in <String>[
+                      if (!_topics.contains(_selectedTopic)) _selectedTopic,
+                      ..._topics,
+                    ])
                       DropdownMenuItem(
                         value: t,
                         child: Text(
                           t,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: isDark ? AppColors.darkTextPrimary : null,
                           ),
@@ -398,6 +408,26 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
               ],
             ),
           ),
+          if (_submitError != null) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.shade200),
+              ),
+              child: Text(
+                _submitError!,
+                style: TextStyle(
+                  color: Colors.red.shade800,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
           SizedBox(
             width: double.infinity,
             child: AppButton(
@@ -612,6 +642,7 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
     final picked = await showTimePicker(
       context: context,
       initialTime: initial,
+      initialEntryMode: TimePickerEntryMode.inputOnly,
       builder: (context, child) {
         if (!isDark) return child!;
         return Theme(
@@ -660,7 +691,10 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
     final slot = _selectedSlot;
     if (assignmentId == null || slot == null) return;
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
 
     final start = DateTime(
       _selectedDate.year,
@@ -711,19 +745,20 @@ class _ScheduleSessionSheetState extends ConsumerState<ScheduleSessionSheet> {
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.error.message), backgroundColor: Colors.red),
-      );
+      final isConflict = e.error.code == 'SCHEDULING_CONFLICT' ||
+          e.error.message.toLowerCase().contains('conflict');
+      setState(() {
+        _submitError = isConflict
+            ? 'There is already a session around this time. Please pick a different time or day.'
+            : e.error.message;
+      });
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isReschedule
-              ? 'Could not reschedule the session. Please try again.'
-              : 'Could not schedule the session. Please try again.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      setState(() {
+        _submitError = isReschedule
+            ? 'Could not reschedule the session. Please try again.'
+            : 'Could not schedule the session. Please try again.';
+      });
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

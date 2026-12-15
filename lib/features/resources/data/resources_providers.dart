@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/dio_provider.dart';
 import '../../messaging/data/messaging_providers.dart';
@@ -42,6 +43,29 @@ final mentorCatalogProvider =
       .watch(resourcesRepositoryProvider)
       .mentorCatalog(thematicAreaId: thematicAreaId),
 );
+
+/// Mentee: total published resources in ONE module (used to gate module completion).
+final moduleTotalResourcesCountProvider =
+    FutureProvider.family<int?, int>((ref, moduleId) async {
+  ref.watch(currentUserIdProvider);
+  return ref.watch(resourcesRepositoryProvider).moduleResourceCount(moduleId);
+});
+
+/// Mentee: Participant Manuals for ONE thematic area (auto-unlocked after Pre-Exam).
+final participantManualsProvider =
+    FutureProvider.family<List<Resource>, int>((ref, thematicAreaId) async {
+  ref.watch(currentUserIdProvider);
+  try {
+    final manuals = await ref
+        .watch(resourcesRepositoryProvider)
+        .participantManuals(thematicAreaId: thematicAreaId);
+    debugPrint(
+        '[MANUALS] area=$thematicAreaId manuals=${manuals.length}');
+    return manuals;
+  } catch (_) {
+    return const [];
+  }
+});
 
 /// Mentor: everything granted to one mentee (active, completed, revoked).
 final menteeResourceHistoryProvider =

@@ -6,6 +6,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../auth/domain/user_role.dart';
 import '../../auth/presentation/current_role_provider.dart';
 import '../assessments_repository.dart';
+import 'conduct_assessment_page.dart';
 
 String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
@@ -316,8 +317,35 @@ class _AssessmentDetailPageState extends ConsumerState<AssessmentDetailPage> {
             const SizedBox(height: 20),
           ],
 
-          // Sign-off button if not finalized
+          // Edit draft & Sign-off buttons if not finalized
           if (!a.isFinalized && isMentor) ...[
+            SizedBox(
+              width: double.infinity,
+              child: AppButton(
+                label: 'Edit Draft Evaluation',
+                variant: AppButtonVariant.secondary,
+                onPressed: _finalizing
+                    ? null
+                    : () async {
+                        final updated = await Navigator.of(context).push<Assessment>(
+                          MaterialPageRoute(
+                            builder: (_) => ConductAssessmentPage(
+                              menteeId: a.menteeId,
+                              menteeName: a.menteeName,
+                              facilityId: a.facilityId,
+                              cycleId: a.cycleId,
+                              thematicAreaId: a.thematicAreaId,
+                              existingAssessment: a,
+                            ),
+                          ),
+                        );
+                        if (updated != null && mounted) {
+                          setState(() => _current = updated);
+                        }
+                      },
+              ),
+            ),
+            const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: AppButton(

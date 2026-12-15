@@ -48,6 +48,37 @@ class AssessmentPassingRule {
   }
 }
 
+class ExamComponentResult {
+  const ExamComponentResult({
+    this.examTitle,
+    this.earnedMarks,
+    this.totalMarks,
+    this.percentage,
+    this.evaluatedAt,
+  });
+
+  final String? examTitle;
+  final double? earnedMarks;
+  final double? totalMarks;
+  final double? percentage;
+  final DateTime? evaluatedAt;
+
+  factory ExamComponentResult.fromJson(Map<String, dynamic> json) {
+    double? asDouble(Object? v) => v == null ? null : double.tryParse('$v');
+    return ExamComponentResult(
+      examTitle: (json['exam_title'] ?? json['examTitle'])?.toString(),
+      earnedMarks: asDouble(json['earned_marks'] ?? json['earnedMarks']),
+      totalMarks: asDouble(json['total_marks'] ?? json['totalMarks']),
+      percentage: asDouble(json['percentage']),
+      evaluatedAt: json['evaluated_at'] != null
+          ? DateTime.tryParse(json['evaluated_at'].toString())
+          : (json['evaluatedAt'] != null
+              ? DateTime.tryParse(json['evaluatedAt'].toString())
+              : null),
+    );
+  }
+}
+
 class AssessmentComponentEligibility {
   const AssessmentComponentEligibility({
     this.score,
@@ -55,6 +86,7 @@ class AssessmentComponentEligibility {
     required this.status,
     required this.informational,
     required this.requiredForCertificate,
+    this.examResult,
     this.quizId,
     this.quizAttemptId,
     this.checklistId,
@@ -66,6 +98,7 @@ class AssessmentComponentEligibility {
   final String status;
   final bool informational;
   final bool requiredForCertificate;
+  final ExamComponentResult? examResult;
   final int? quizId;
   final int? quizAttemptId;
   final int? checklistId;
@@ -74,6 +107,7 @@ class AssessmentComponentEligibility {
   factory AssessmentComponentEligibility.fromJson(Map<String, dynamic> json) {
     int? asInt(Object? v) => v == null ? null : int.tryParse('$v');
     double? asDouble(Object? v) => v == null ? null : double.tryParse('$v');
+    final rawExam = json['exam_result'] ?? json['examResult'];
     return AssessmentComponentEligibility(
       score: asDouble(json['score']),
       minimumScore: asDouble(json['minimum_score'] ?? json['minimumScore']),
@@ -82,6 +116,9 @@ class AssessmentComponentEligibility {
       requiredForCertificate:
           (json['required_for_certificate'] ?? json['requiredForCertificate']) ==
               true,
+      examResult: rawExam is Map
+          ? ExamComponentResult.fromJson(Map<String, dynamic>.from(rawExam))
+          : null,
       quizId: asInt(json['quiz_id'] ?? json['quizId']),
       quizAttemptId: asInt(json['quiz_attempt_id'] ?? json['quizAttemptId']),
       checklistId: asInt(json['checklist_id'] ?? json['checklistId']),
@@ -274,10 +311,10 @@ class AssessmentsRepository {
       final d = raw['data'];
       if (d is List) return d;
       if (d is Map) {
-        final items = d['items'] ?? d['assessments'];
+        final items = d['items'] ?? d['assessments'] ?? d['checklists'];
         if (items is List) return items;
       }
-      final items = raw['items'] ?? raw['assessments'];
+      final items = raw['items'] ?? raw['assessments'] ?? raw['checklists'];
       if (items is List) return items;
     }
     return const [];
@@ -381,14 +418,16 @@ class AssessmentsRepository {
       debugPrint('[AssessmentsRepository] list unexpected error: $e');
     }
 
-    // Merge with locally stored assessments
-    final localList = await _getLocalAssessments(menteeId);
+    // Merge with locally stored assessments only when offline (no remote fetch)
     final byId = <int, Assessment>{};
     for (final item in remoteList) {
       byId[item.id] = item;
     }
-    for (final item in localList) {
-      byId.putIfAbsent(item.id, () => item);
+    if (remoteList.isEmpty) {
+      final localList = await _getLocalAssessments(menteeId);
+      for (final item in localList) {
+        byId.putIfAbsent(item.id, () => item);
+      }
     }
 
     final combined = byId.values.toList();
@@ -608,6 +647,7 @@ class AssessmentsRepository {
   Future<Assessment> submitPracticalEvaluation(
     int assessmentId, {
     int? checklistId,
+    int? moduleId,
     required List<Map<String, dynamic>> responses,
     bool submit = false,
     int? practicalScore,
@@ -618,10 +658,14 @@ class AssessmentsRepository {
       final body = <String, dynamic>{
         ...?payload,
         'checklist_id': ?checklistId,
+        if (moduleId != null && moduleId > 0) 'module_id': moduleId,
         'responses': responses,
         'submit': submit,
         'practical_score': ?practicalScore,
-        if (notes != null && notes.isNotEmpty) 'notes': notes,
+        if (notes != null && notes.isNotEmpty) ...{
+          'notes': notes,
+          'practical_feedback': notes,
+        },
       };
       final res = await _dio.post(
         ApiEndpoints.assessmentPracticalEvaluation(assessmentId),
@@ -657,6 +701,85 @@ class AssessmentsRepository {
     } on DioException catch (e) {
       debugPrint('[AssessmentsRepository] getPracticalChecklists failed: ${e.response?.data ?? e.message}');
       throw apiExceptionFromDio(e);
+    }
+  }
+
+  /// Lists published practical checklists for a thematic area.
+  /// GET /api/v1/practical-checklists?thematic_area_id=...&status=published
+  Future<List<Map<String, dynamic>>> getPublishedChecklists({
+    int? thematicAreaId,
+  }) async {
+    int? areaOf(Map<String, dynamic> c) {
+      final ta = c['thematicArea'] is Map
+          ? c['thematicArea'] as Map
+          : (c['thematic_area'] is Map ? c['thematic_area'] as Map : null);
+      final mod = c['module'] is Map ? c['module'] as Map : null;
+      final raw = c['thematic_area_id'] ??
+          c['thematicAreaId'] ??
+          ta?['id'] ??
+          mod?['thematic_area_id'] ??
+          mod?['thematicAreaId'];
+      return raw == null ? null : int.tryParse('$raw');
+    }
+
+    Future<List<Map<String, dynamic>>> fetchAllPages(
+      Map<String, dynamic> baseQuery,
+    ) async {
+      final items = <Map<String, dynamic>>[];
+      var page = 1;
+      var totalPages = 1;
+      do {
+        final res = await _dio.get(
+          ApiEndpoints.practicalChecklists,
+          queryParameters: {
+            ...baseQuery,
+            'page': page,
+            'limit': 100,
+          },
+        );
+        final body = res.data;
+        final meta = body is Map ? _extractMap(body['meta']) : null;
+        final parsedTotal = meta?['totalPages'] ?? meta?['total_pages'];
+        if (parsedTotal != null) {
+          totalPages = int.tryParse('$parsedTotal') ?? totalPages;
+        }
+        items.addAll([
+          for (final m in _extractList(body))
+            if (m is Map) Map<String, dynamic>.from(m),
+        ]);
+        page++;
+      } while (page <= totalPages && page <= 10);
+      return items;
+    }
+
+    try {
+      var out = await fetchAllPages({
+        'status': 'published',
+        if (thematicAreaId != null && thematicAreaId > 0)
+          'thematic_area_id': thematicAreaId,
+      });
+      if (out.isEmpty) {
+        final all = await fetchAllPages(const {});
+        out = [
+          for (final c in all)
+            if ((thematicAreaId == null ||
+                    thematicAreaId <= 0 ||
+                    areaOf(c) == thematicAreaId) &&
+                (c['status'] == null ||
+                    c['status'].toString().toLowerCase() == 'published'))
+              c,
+        ];
+      }
+      for (final c in out) {
+        debugPrint(
+            '[CHECKLISTS_ITEM] id=${c['id']} v=${c['version']} status=${c['status']} ta=${areaOf(c)} proc=${c['procedure']} title=${c['title']}');
+      }
+      debugPrint(
+          '[CHECKLISTS] area=$thematicAreaId count=${out.length} ids=${[for (final c in out) c['id']]}');
+      return out;
+    } catch (e) {
+      debugPrint('[AssessmentsRepository] getPublishedChecklists failed: $e');
+      return const [];
     }
   }
 
@@ -801,6 +924,8 @@ class AssessmentsRepository {
   }
 
   /// Finalizes an assessment (calculates aggregate score and signs off competency).
+  /// If the assessment is still in `draft`, advances it to `in_review` via
+  /// `setCriteriaScores` first before finalizing.
   Future<Assessment> finalize(int assessmentId) async {
     try {
       final res = await _dio.post(ApiEndpoints.assessmentFinalize(assessmentId));
@@ -808,6 +933,28 @@ class AssessmentsRepository {
       if (data != null) return Assessment.fromJson(data);
       return await getById(assessmentId);
     } on DioException catch (e) {
+      final raw = e.response?.data?.toString() ?? '';
+      if (e.response?.statusCode == 400 &&
+          raw.contains('INVALID_STATUS_TRANSITION')) {
+        try {
+          final current = await getById(assessmentId);
+          await setPreTestScores(assessmentId, [
+            AssessmentCriterionScore(
+              criterion: 'Practical Competency',
+              score: current.displayScore,
+            ),
+          ]);
+          final retry =
+              await _dio.post(ApiEndpoints.assessmentFinalize(assessmentId));
+          final data = _extractMap(retry.data);
+          if (data != null) return Assessment.fromJson(data);
+          return await getById(assessmentId);
+        } on DioException catch (e2) {
+          debugPrint(
+              '[AssessmentsRepository] finalize retry failed: ${e2.response?.data ?? e2.message}');
+          throw apiExceptionFromDio(e2);
+        }
+      }
       debugPrint('[AssessmentsRepository] finalize failed: ${e.response?.data ?? e.message}');
       throw apiExceptionFromDio(e);
     }
@@ -880,6 +1027,7 @@ class AssessmentsRepository {
   /// If the remote backend rejects because the mentorship cycle is not yet active (status: planned),
   /// the evaluation is safely preserved on-device in secure storage and returned.
   Future<Assessment> conductEvaluation({
+    int? existingAssessmentId,
     required int menteeId,
     required String menteeName,
     required int mentorId,
@@ -895,19 +1043,19 @@ class AssessmentsRepository {
     bool finalizeSignOff = true,
   }) async {
     try {
-      // 1. Create draft assessment on backend
-      final created = await create(
-        CreateAssessmentRequest(
-          menteeId: menteeId,
-          mentorId: mentorId,
-          facilityId: facilityId,
-          cycleId: cycleId,
-          thematicAreaId: thematicAreaId,
-          prerequisitesMet: prerequisitesMet,
-        ),
-      );
-
-      final id = created.id;
+      // 1. Reuse existing draft or create a new draft assessment on backend
+      final id = existingAssessmentId ??
+          (await create(
+            CreateAssessmentRequest(
+              menteeId: menteeId,
+              mentorId: mentorId,
+              facilityId: facilityId,
+              cycleId: cycleId,
+              thematicAreaId: thematicAreaId,
+              prerequisitesMet: prerequisitesMet,
+            ),
+          ))
+              .id;
 
       // 2. Set criteria scores
       if (criteriaScores.isNotEmpty) {
@@ -929,9 +1077,18 @@ class AssessmentsRepository {
         await updateDetails(id, feedback: feedback.trim(), prerequisitesMet: prerequisitesMet);
       }
 
-      // 6. Finalize if requested
+      // 6. Record practical result & finalize if requested
       Assessment result;
       if (finalizeSignOff) {
+        if (checklistItems.isNotEmpty) {
+          final checked = checklistItems.where((i) => i.checked).length;
+          final pct = (checked / checklistItems.length) * 100.0;
+          await setPracticalResult(
+            id,
+            score: ((pct / 20).round()).clamp(1, 5),
+            feedback: feedback?.trim(),
+          );
+        }
         result = await finalize(id);
       } else {
         result = await getById(id);
@@ -1019,4 +1176,41 @@ final assessmentPassingRulesProvider =
 final assessmentPassingRuleProvider =
     FutureProvider.autoDispose.family<AssessmentPassingRule, int>((ref, id) {
   return ref.watch(assessmentsRepositoryProvider).getPassingRule(id);
+});
+
+final publishedChecklistsProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, int?>((ref, thematicAreaId) {
+  return ref
+      .watch(assessmentsRepositoryProvider)
+      .getPublishedChecklists(thematicAreaId: thematicAreaId);
+});
+
+/// Returns true if the mentorship cycle has ended or is closed/completed.
+final cycleEndedProvider = FutureProvider.family<bool, int>((ref, cycleId) async {
+  if (cycleId <= 0) return false;
+  try {
+    final res = await ref.watch(dioProvider).get(ApiEndpoints.mentorshipCycle(cycleId));
+    final raw = res.data;
+    final data = raw is Map && raw['data'] is Map
+        ? Map<String, dynamic>.from(raw['data'] as Map)
+        : (raw is Map ? Map<String, dynamic>.from(raw) : null);
+    if (data == null) return false;
+    final status = (data['status'] ?? '').toString().toLowerCase();
+    if (status == 'completed' ||
+        status == 'closed' ||
+        status == 'ended' ||
+        status == 'archived') {
+      return true;
+    }
+    final endRaw = data['end_date'] ?? data['endDate'];
+    if (endRaw != null) {
+      final end = DateTime.tryParse(endRaw.toString());
+      if (end != null && end.isBefore(DateTime.now())) {
+        return true;
+      }
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
 });

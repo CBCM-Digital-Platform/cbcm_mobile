@@ -7,6 +7,7 @@ import '../../../ai_assistant/presentation/ai_assistant_page.dart';
 import '../../../assessments/assessments_page.dart';
 import '../../../resources/data/resources_providers.dart';
 import '../../../resources/domain/resource_models.dart';
+import '../../mentorship/data/mentee_mentor_assignments_provider.dart';
 import '../../resources/presentation/resource_assignment_tile.dart';
 import '../data/module_completion_repository.dart';
 
@@ -76,14 +77,31 @@ class ThematicCourseBody extends ConsumerWidget {
 
     final resources =
         myResourcesAsync.value ?? const <ResourceAssignmentRecord>[];
-    final manuals = [
-      for (final rec in resources)
-        if (rec.resource?.category == ResourceCategory.participantManual &&
-            (thematicAreaId == null
-                ? rec.resource?.thematicAreaId == null
-                : rec.resource?.thematicAreaId == thematicAreaId))
-          rec,
-    ];
+    final catalogManualsAsync = thematicAreaId != null
+        ? ref.watch(participantManualsProvider(thematicAreaId!))
+        : null;
+    final catalogManuals = catalogManualsAsync?.value ?? const <Resource>[];
+    final manualsByResourceId = <int, ResourceAssignmentRecord>{};
+    for (final rec in resources) {
+      if (rec.resource?.category == ResourceCategory.participantManual &&
+          (thematicAreaId == null
+              ? rec.resource?.thematicAreaId == null
+              : rec.resource?.thematicAreaId == thematicAreaId)) {
+        manualsByResourceId[rec.resourceId] = rec;
+      }
+    }
+    for (final r in catalogManuals) {
+      manualsByResourceId.putIfAbsent(
+        r.id,
+        () => ResourceAssignmentRecord(
+          id: r.id,
+          resourceId: r.id,
+          status: AssignmentStatus.active,
+          resource: r,
+        ),
+      );
+    }
+    final manuals = manualsByResourceId.values.toList();
 
     final showModuleProgress = showProgress && thematicAreaId != null;
     final totalByModule = <int, int>{};
@@ -102,6 +120,9 @@ class ThematicCourseBody extends ConsumerWidget {
     Future<void> refresh() async {
       ref.invalidate(myAssignedModulesProgressProvider);
       ref.invalidate(myResourcesProvider);
+      if (thematicAreaId != null) {
+        ref.invalidate(participantManualsProvider(thematicAreaId!));
+      }
     }
 
     return DefaultTabController(
@@ -152,7 +173,9 @@ class ThematicCourseBody extends ConsumerWidget {
                     padding: const EdgeInsets.all(16),
                     children: [
                       if (showOfflineBanner) const OfflineAccessBanner(),
-                      if (myResourcesAsync.isLoading && manuals.isEmpty)
+                      if ((myResourcesAsync.isLoading ||
+                              (catalogManualsAsync?.isLoading ?? false)) &&
+                          manuals.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(24),
                           child: Center(child: CircularProgressIndicator()),
@@ -428,6 +451,8 @@ class MenteeModuleDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final modulesAsync = ref.watch(myAssignedModulesProgressProvider);
     final myResourcesAsync = ref.watch(myResourcesProvider);
+    final totalModuleCountAsync =
+        ref.watch(moduleTotalResourcesCountProvider(moduleId));
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
 
@@ -444,9 +469,18 @@ class MenteeModuleDetailPage extends ConsumerWidget {
           in myResourcesAsync.value ?? const <ResourceAssignmentRecord>[])
         if (rec.resource?.moduleId == moduleId) rec,
     ];
-    final canConfirmModule = moduleResources.isNotEmpty &&
+    final totalModuleResources = totalModuleCountAsync.value;
+    final canConfirmModule = totalModuleResources != null &&
+        totalModuleResources > 0 &&
+        moduleResources.isNotEmpty &&
+        moduleResources.length >= totalModuleResources &&
         moduleResources.every((r) => r.isCompleted) &&
         !(modProgress?.isCompleted ?? false);
+    final resourceCycleId = moduleResources
+        .map((r) => r.cycleId)
+        .whereType<int>()
+        .where((id) => id > 0)
+        .firstOrNull;
 
     Future<void> refresh() async {
       ref.invalidate(myResourcesProvider);
@@ -533,42 +567,10 @@ class MenteeModuleDetailPage extends ConsumerWidget {
                     ],
                     if (canConfirmModule) ...[
                       const SizedBox(height: 6),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            try {
-                              await ref
-                                  .read(moduleCompletionRepositoryProvider)
-                                  .confirmModuleCompletion(
-                                    moduleId,
-                                    cycleId: modProgress?.cycleId,
-                                  );
-                              ref.invalidate(myAssignedModulesProgressProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Module marked as completed.'),
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                final msg = e is ApiException
-                                    ? e.error.message
-                                    : '$e';
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        'Could not confirm completion: $msg'),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.check_circle_outline, size: 18),
-                          label: const Text('Confirm Module Completion'),
-                        ),
+                      _ConfirmModuleCompletionButton(
+                        moduleId: moduleId,
+                        thematicAreaId: thematicAreaId,
+                        initialCycleId: modProgress?.cycleId ?? resourceCycleId,
                       ),
                     ],
                   ],
@@ -576,12 +578,101 @@ class MenteeModuleDetailPage extends ConsumerWidget {
               ),
             ),
 
-            // Tab 2: Practical Assessments (same UI as side-drawer AssessmentsPage)
+            // Tab 2: Practical Assessments (practical-only view of AssessmentsPage)
             AssessmentsPage(
               thematicAreaId: thematicAreaId,
               embedded: true,
+              practicalOnly: true,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmModuleCompletionButton extends ConsumerStatefulWidget {
+  const _ConfirmModuleCompletionButton({
+    required this.moduleId,
+    required this.thematicAreaId,
+    this.initialCycleId,
+  });
+
+  final int moduleId;
+  final int? thematicAreaId;
+  final int? initialCycleId;
+
+  @override
+  ConsumerState<_ConfirmModuleCompletionButton> createState() =>
+      _ConfirmModuleCompletionButtonState();
+}
+
+class _ConfirmModuleCompletionButtonState
+    extends ConsumerState<_ConfirmModuleCompletionButton> {
+  bool _submitting = false;
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      var cycleId =
+          (widget.initialCycleId ?? 0) > 0 ? widget.initialCycleId : null;
+      if (cycleId == null) {
+        final assigns =
+            await ref.read(menteeMentorAssignmentsProvider.future);
+        for (final a in assigns) {
+          if (widget.thematicAreaId != null &&
+              a.thematicAreaId == widget.thematicAreaId &&
+              (a.cycleId ?? 0) > 0) {
+            cycleId = a.cycleId;
+            break;
+          }
+        }
+        cycleId ??= assigns
+            .where((a) => (a.cycleId ?? 0) > 0)
+            .firstOrNull
+            ?.cycleId;
+      }
+      await ref.read(moduleCompletionRepositoryProvider).confirmModuleCompletion(
+            widget.moduleId,
+            cycleId: cycleId,
+          );
+      ref.invalidate(myAssignedModulesProgressProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Module marked as completed.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is ApiException ? e.error.message : '$e';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not confirm completion: $msg')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: _submitting ? null : _submit,
+        icon: _submitting
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.check_circle_outline, size: 18),
+        label: Text(
+          _submitting ? 'Confirming...' : 'Confirm Module Completion',
         ),
       ),
     );

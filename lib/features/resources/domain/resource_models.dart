@@ -176,6 +176,22 @@ class Resource {
       mimeType: mimeType,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'type': kind.name,
+        'category': rawCategory,
+        'isRequired': isRequired,
+        'examinationStage': examinationStage,
+        'thematicAreaId': thematicAreaId,
+        if (thematicAreaName.isNotEmpty)
+          'thematicArea': {'id': thematicAreaId, 'name': thematicAreaName},
+        'moduleId': moduleId,
+        if (moduleTitle.isNotEmpty)
+          'module': {'id': moduleId, 'title': moduleTitle},
+        'file': {'sizeBytes': sizeBytes, 'mimeType': mimeType},
+      };
 }
 
 /// One resource given to one mentee under one mentor-mentee assignment.
@@ -185,6 +201,7 @@ class ResourceAssignmentRecord {
     required this.resourceId,
     required this.status,
     this.assignmentId,
+    this.cycleId,
     this.menteeId,
     this.mentorId,
     this.assignedAt,
@@ -200,6 +217,7 @@ class ResourceAssignmentRecord {
 
   /// The mentor-mentee assignment this grant belongs to.
   final int? assignmentId;
+  final int? cycleId;
   final int? menteeId;
   final int? mentorId;
   final DateTime? assignedAt;
@@ -224,6 +242,10 @@ class ResourceAssignmentRecord {
       resourceId: resourceId,
       status: _status(asString(j['status'])),
       assignmentId: asInt(pick(j, ['assignmentId', 'assignment_id'])),
+      cycleId: asInt(pick(j, ['cycleId', 'cycle_id'])) ??
+          asInt(asMap(j['cycle'])?['id']) ??
+          asInt(asMap(j['assignment'])?['cycleId']) ??
+          asInt(asMap(j['assignment'])?['cycle_id']),
       menteeId: asInt(pick(j, ['menteeId', 'mentee_id'])),
       mentorId: asInt(pick(j, ['mentorId', 'mentor_id'])),
       assignedAt: asDate(pick(j, ['assignedAt', 'assigned_at'])),

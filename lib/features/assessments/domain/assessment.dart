@@ -56,8 +56,9 @@ class Assessment {
     required this.mentorId,
     this.mentorName,
     required this.facilityId,
-    required this.cycleId,
+    this.cycleId = 1,
     this.thematicAreaId,
+    this.checklistId,
     required this.area,
     required this.status,
     required this.prerequisitesMet,
@@ -79,6 +80,7 @@ class Assessment {
   final int facilityId;
   final int cycleId;
   final int? thematicAreaId;
+  final int? checklistId;
   final String area;
   final String status; // 'draft', 'in_review', 'finalized', 'reviewed'
   final bool prerequisitesMet;
@@ -196,6 +198,17 @@ class Assessment {
       } catch (_) {}
     }
 
+    final rawAgg = (json['aggregate_score'] ??
+            json['aggregateScore'] ??
+            json['practical_percentage'] ??
+            json['practicalPercentage'] ??
+            json['percentage'] ??
+            json['score']) as num?;
+    final rawPractical =
+        (json['practical_score'] ?? json['practicalScore']) as num?;
+    final parsedAgg = rawAgg?.toDouble() ??
+        (rawPractical != null ? (rawPractical.toDouble() * 20.0) : null);
+
     return Assessment(
       id: (json['id'] as num?)?.toInt() ?? 0,
       menteeId: (json['mentee_id'] ?? json['menteeId'] as num?)?.toInt() ?? 0,
@@ -205,12 +218,16 @@ class Assessment {
       facilityId: (json['facility_id'] ?? json['facilityId'] as num?)?.toInt() ?? 1,
       cycleId: (json['cycle_id'] ?? json['cycleId'] as num?)?.toInt() ?? 1,
       thematicAreaId: (json['thematic_area_id'] ?? json['thematicAreaId'] as num?)?.toInt(),
+      checklistId: (json['checklist_id'] ??
+              json['checklistId'] ??
+              json['practical_checklist_id'] as num?)
+          ?.toInt(),
       area: areaName,
       status: (json['status'] ?? 'draft').toString().toLowerCase(),
       prerequisitesMet: json['prerequisites_met'] == true || json['prerequisitesMet'] == true,
       theoryScore: (json['theory_score'] ?? json['theoryScore'] as num?)?.toDouble(),
       theoryPassed: json['theory_passed'] == true || json['theoryPassed'] == true,
-      aggregateScore: (json['aggregate_score'] ?? json['aggregateScore'] ?? json['score'] as num?)?.toDouble(),
+      aggregateScore: parsedAgg,
       criteriaScores: criteria,
       checklistItems: checklist,
       feedback: (json['feedback'] ?? '').toString(),

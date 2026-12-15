@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -18,12 +19,14 @@ class DownloadInfo {
     this.progress = 0,
     this.path,
     this.error,
+    this.resource,
   });
 
   final DownloadStatus status;
   final double progress; // 0 to 1
   final String? path; // the ENCRYPTED file
   final String? error;
+  final Resource? resource;
 }
 
 /// Downloads resource files into private app storage (one folder per signed-in
@@ -49,6 +52,57 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
     return dir;
   }
 
+  Future<File> _metaFile(String uid) async {
+    final base = await getApplicationDocumentsDirectory();
+    return File('${base.path}/resources_meta_$uid.json');
+  }
+
+  Future<Map<int, Resource>> _loadMeta(String uid) async {
+    try {
+      final f = await _metaFile(uid);
+      if (!await f.exists()) return {};
+      final raw = await f.readAsString();
+      if (raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final out = <int, Resource>{};
+      decoded.forEach((k, v) {
+        final id = int.tryParse(k.toString());
+        if (id != null && v is Map) {
+          final r = Resource.tryParse(Map<String, dynamic>.from(v));
+          if (r != null) out[id] = r;
+        }
+      });
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _saveMeta(String uid, Resource r) async {
+    try {
+      final f = await _metaFile(uid);
+      final raw = await f.exists() ? await f.readAsString() : '';
+      final map = raw.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(raw) as Map)
+          : <String, dynamic>{};
+      map['${r.id}'] = r.toJson();
+      await f.writeAsString(jsonEncode(map));
+    } catch (_) {}
+  }
+
+  Future<void> _removeMeta(String uid, int id) async {
+    try {
+      final f = await _metaFile(uid);
+      if (!await f.exists()) return;
+      final raw = await f.readAsString();
+      if (raw.isEmpty) return;
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      map.remove('$id');
+      await f.writeAsString(jsonEncode(map));
+    } catch (_) {}
+  }
+
   Future<void> _restore(String uid) async {
     try {
       // One-time cleanup of files saved before downloads were per user.
@@ -64,6 +118,7 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
         }
       }
 
+      final meta = await _loadMeta(uid);
       final dir = await _dir(uid);
       final found = <int, DownloadInfo>{};
       await for (final entity in dir.list()) {
@@ -77,6 +132,7 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
             status: DownloadStatus.downloaded,
             progress: 1,
             path: entity.path,
+            resource: meta[id],
           );
         } else {
           try {
@@ -130,8 +186,14 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
           .encryptFile(plainPath: temp, encryptedPath: target);
       await File(temp).delete(); // remove the readable copy
 
-      _set(r.id,
-          DownloadInfo(status: DownloadStatus.downloaded, progress: 1, path: target));
+      await _saveMeta(uid, r);
+      _set(
+          r.id,
+          DownloadInfo(
+              status: DownloadStatus.downloaded,
+              progress: 1,
+              path: target,
+              resource: r));
     } catch (e) {
       debugPrint('[DOWNLOAD] ${r.id} failed: $e');
       final notFound = e is DioException &&
@@ -152,12 +214,14 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
               .read(fileVaultProvider)
               .encryptFile(plainPath: temp, encryptedPath: target);
           await File(temp).delete();
+          await _saveMeta(uid, r);
           _set(
             r.id,
             DownloadInfo(
               status: DownloadStatus.downloaded,
               progress: 1,
               path: target,
+              resource: r,
             ),
           );
           return;
@@ -191,6 +255,7 @@ class OfflineDownloads extends Notifier<Map<int, DownloadInfo>> {
         await File(path).delete();
       } catch (_) {}
     }
+    if (_uid != null) await _removeMeta(_uid!, id);
     state = {...state}..remove(id);
   }
 

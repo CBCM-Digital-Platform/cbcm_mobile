@@ -52,15 +52,66 @@ class ResourcesRepository {
       });
 
   /// POST /learning/my/resources/{id}/complete
-  Future<ResourceAssignmentRecord?> complete(int resourceId) =>
+  Future<ResourceAssignmentRecord?> complete(
+    int resourceId, {
+    int? cycleId,
+  }) =>
       _guard(() async {
-        final r =
-            await _dio.post('/learning/my/resources/$resourceId/complete');
+        final query = <String, dynamic>{
+          if (cycleId != null && cycleId > 0) 'cycleId': cycleId,
+        };
+        final r = await _dio.post(
+          '/learning/my/resources/$resourceId/complete',
+          queryParameters: query.isEmpty ? null : query,
+        );
         final data = asDataMap(r.data);
         return data == null ? null : ResourceAssignmentRecord.tryParse(data);
       });
 
   // ---------------- Mentor ----------------
+
+  /// GET /resources filtered to one module to know its total published count.
+  Future<int?> moduleResourceCount(int moduleId) async {
+    try {
+      final r = await _dio.get('/resources', queryParameters: {
+        'module_id': moduleId,
+        'page': 1,
+        'limit': 100,
+      });
+      final items = asMapList(r.data)
+          .map(Resource.tryParse)
+          .whereType<Resource>()
+          .where((x) =>
+              x.moduleId == moduleId &&
+              x.category != ResourceCategory.examination &&
+              x.category != ResourceCategory.answerKey &&
+              x.category != ResourceCategory.facilitatorGuide)
+          .toList();
+      return items.length;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// GET /resources filtered to Participant Manuals for one thematic area.
+  Future<List<Resource>> participantManuals({required int thematicAreaId}) =>
+      _guard(() async {
+        final r = await _dio.get('/resources', queryParameters: {
+          'thematic_area_id': thematicAreaId,
+          'category': 'PARTICIPANT_MANUAL',
+          'page': 1,
+          'limit': 50,
+        });
+        final items = asMapList(r.data)
+            .map(Resource.tryParse)
+            .whereType<Resource>();
+        return [
+          for (final x in items)
+            if (x.category == ResourceCategory.participantManual &&
+                x.thematicAreaId == thematicAreaId)
+              x,
+        ];
+      });
 
   /// GET /resources for one thematic area (all pages). Examination and answer
   /// key material is never returned to the mentor screens.
@@ -89,9 +140,13 @@ class ResourcesRepository {
             debugPrint('[RES] unknown category "${x.rawCategory}" on #${x.id}');
           }
         }
+        debugPrint(
+            '[RES] catalog area=$thematicAreaId total=${all.length} categories=${all.map((e) => e.rawCategory).toSet()}');
         return [
           for (final x in all)
-            if (x.thematicAreaId == thematicAreaId &&
+            if ((thematicAreaId > 0
+                    ? x.thematicAreaId == thematicAreaId
+                    : x.thematicAreaId == null) &&
                 x.category != ResourceCategory.examination &&
                 x.category != ResourceCategory.answerKey)
               x,

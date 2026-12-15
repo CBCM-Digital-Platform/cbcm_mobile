@@ -10,9 +10,8 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../assessments/assessments_page.dart';
 import '../../../assessments/data/assessments_repository.dart';
+import '../../../assessments/data/exams_repository.dart';
 import '../../../assessments/domain/assessment.dart';
-import '../../../assessments/presentation/assessment_detail_page.dart';
-import '../../../assessments/presentation/conduct_assessment_page.dart';
 import '../../../progress/data/progress_repository.dart';
 import '../../../mentee/resources/presentation/protected_pdf_page.dart';
 import '../../../resources/data/placeholder_pdf.dart';
@@ -21,6 +20,7 @@ import '../../../resources/data/resources_repository.dart';
 import '../../../resources/domain/resource_models.dart';
 import '../../../resources/presentation/media_player_page.dart';
 import '../data/assigned_mentees_provider.dart';
+import '../data/module_access_repository.dart';
 
 enum _Grant { none, active, completed, revoked }
 
@@ -84,6 +84,7 @@ class LearningAccessPage extends ConsumerStatefulWidget {
 class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 4, vsync: this);
+  int? _selectedTrainingModuleId;
 
   // Staged access changes for the checklist model
   final Set<int> _stagedGrants = {};
@@ -630,8 +631,35 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
 
     final manuals = of(ResourceCategory.participantManual);
     final training = of(ResourceCategory.training);
-    final guides = of(ResourceCategory.facilitatorGuide);
-    final menteeAssessments = assessmentsAsync.value ?? const <Assessment>[];
+    final guides = [
+      for (final r in of(ResourceCategory.facilitatorGuide))
+        if (r.examinationStage == null || r.examinationStage!.trim().isEmpty) r,
+    ];
+    final currentAreaId = _resolveThematicAreaId();
+    final allAssessments = assessmentsAsync.value ?? const <Assessment>[];
+    final menteeAssessments = [
+      for (final a in allAssessments)
+        if (currentAreaId == null || a.thematicAreaId == currentAreaId) a,
+    ];
+    final exams = ref.watch(examsListProvider).value ?? const <ExamSummary>[];
+    final activeCycleId = _resolveCycleId();
+    ExamSummary? areaExam;
+    for (final ex in exams) {
+      if ((currentAreaId == null || ex.thematicAreaId == currentAreaId) &&
+          (activeCycleId == null ||
+              ex.cycleId == null ||
+              ex.cycleId == activeCycleId)) {
+        areaExam = ex;
+        break;
+      }
+    }
+    final postAccess = areaExam != null
+        ? ref
+            .watch(postTestAccessProvider(
+                (examId: areaExam.id, menteeId: widget.menteeId)))
+            .value
+        : null;
+    final preExamBlocked = postAccess != null && !postAccess.preTestSubmitted;
 
     return Column(
       children: [
@@ -678,7 +706,7 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
               ),
               Tab(
                 icon: const Icon(Icons.fact_check_rounded, size: 20),
-                text: 'Practical (${menteeAssessments.length})',
+                text: 'Assessments (${menteeAssessments.length})',
               ),
             ],
           ),
@@ -688,7 +716,7 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
             controller: _tabs,
             children: [
               _manualTab(manuals, latest),
-              _trainingTab(training, latest),
+              _trainingTab(training, latest, preExamBlocked: preExamBlocked),
               _guideTab(guides),
               _practicalTab(menteeAssessments, assessmentsAsync.isLoading),
             ],
@@ -748,7 +776,8 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
   // =========================================================================
 
   Widget _trainingTab(
-      List<Resource> training, Map<int, ResourceAssignmentRecord> latest) {
+      List<Resource> training, Map<int, ResourceAssignmentRecord> latest,
+      {bool preExamBlocked = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final granted = [
@@ -772,8 +801,167 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
           r,
     ];
 
+    final preExamBanner = preExamBlocked
+        ? Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 20, color: Colors.orange.shade800),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Pre-Exam required: ${widget.menteeName} must finish the Pre-Exam before you can assign resources.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.orange.shade200 : Colors.orange.shade900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
+    // Scope to selected module when one is opened; otherwise show module list.
+    final areaId = _resolveThematicAreaId();
+    final allModules =
+        ref.watch(mentorAvailableModulesProvider).value ?? const <ModuleItem>[];
+    final areaModules = <int, ModuleItem>{
+      for (final m in allModules)
+        if (areaId == null || m.thematicAreaId == areaId) m.id: m,
+    };
+    final resourcesByModule = <int, List<Resource>>{};
+    final moduleTitles = <int, String>{
+      for (final m in areaModules.values) m.id: m.title,
+    };
+    for (final r in training) {
+      final mid = r.moduleId ?? 0;
+      resourcesByModule.putIfAbsent(mid, () => []).add(r);
+      if ((moduleTitles[mid] ?? '').isEmpty) {
+        moduleTitles[mid] = r.moduleTitle.isNotEmpty
+            ? r.moduleTitle
+            : (mid > 0 ? 'Module #$mid' : 'General Resources');
+      }
+    }
+
+    if (_selectedTrainingModuleId == null && moduleTitles.isNotEmpty) {
+      final entries = moduleTitles.entries.toList();
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ?preExamBanner,
+          Text(
+            'Course Modules (${entries.length})',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Select a module to view its training materials and grant or revoke access.',
+            style: TextStyle(
+              fontSize: 12,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < entries.length; i++) ...[
+            () {
+              final mid = entries[i].key;
+              final title = entries[i].value;
+              final mod = areaModules[mid];
+              final items = resourcesByModule[mid] ?? const <Resource>[];
+              final modGranted = [
+                for (final r in items)
+                  if (const {_Grant.active, _Grant.completed}
+                      .contains(_grantOf(latest[r.id])))
+                    r,
+              ].length;
+              return InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => _selectedTrainingModuleId = mid),
+                child: AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${i + 1}'.padLeft(2, '0'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14.5),
+                            ),
+                            if (mod?.description?.isNotEmpty == true)
+                              Text(
+                                mod!.description!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${items.length} materials • $modGranted granted',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.primary),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+            const SizedBox(height: 10),
+          ],
+        ],
+      );
+    }
+
+    final scopedTraining = _selectedTrainingModuleId == null
+        ? training
+        : (resourcesByModule[_selectedTrainingModuleId!] ?? const <Resource>[]);
+
     // Filter items based on active chip
-    final filtered = training.where((r) {
+    final filtered = scopedTraining.where((r) {
       final state = _grantOf(latest[r.id]);
       return switch (_filter) {
         _TrainingFilter.all => true,
@@ -793,6 +981,30 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
         ListView(
           padding: EdgeInsets.fromLTRB(16, 16, 16, hasPendingChanges ? 100 : 20),
           children: [
+            ?preExamBanner,
+            if (_selectedTrainingModuleId != null) ...[
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _selectedTrainingModuleId = null),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('All Modules'),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      moduleTitles[_selectedTrainingModuleId!] ?? 'Module',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14.5),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             // Top Overview Card
             AppCard(
               padding: const EdgeInsets.all(16),
@@ -891,7 +1103,7 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
                     ),
                   ),
                 ),
-                if (grantable.isNotEmpty) ...[
+                if (grantable.isNotEmpty && !preExamBlocked) ...[
                   const SizedBox(width: 8),
                   InkWell(
                     onTap: () {
@@ -956,7 +1168,11 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
               )
             else
               for (final r in filtered) ...[
-                _trainingChecklistCard(r, latest[r.id]),
+                _trainingChecklistCard(
+                  r,
+                  latest[r.id],
+                  preExamBlocked: preExamBlocked,
+                ),
                 const SizedBox(height: 10),
               ],
           ],
@@ -1192,7 +1408,11 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
     );
   }
 
-  Widget _trainingChecklistCard(Resource r, ResourceAssignmentRecord? rec) {
+  Widget _trainingChecklistCard(
+    Resource r,
+    ResourceAssignmentRecord? rec, {
+    bool preExamBlocked = false,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseState = _grantOf(rec);
     final isBaseGranted =
@@ -1231,7 +1451,14 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
       statusColor: color,
       completedAt: rec?.completedAt,
       isDark: isDark,
-      onToggle: () => _toggleResource(r, rec),
+      onToggle: preExamBlocked
+          ? () => ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                      '${widget.menteeName} must complete the Pre-Exam before you can assign resources.'),
+                ),
+              )
+          : () => _toggleResource(r, rec),
       onPreview: () => _preview(r),
     );
   }
@@ -1257,8 +1484,9 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
             icon: Icons.assignment_ind_outlined,
           )
         else
-          for (final r in items) ...[
-            _ResourceCard(
+          ..._groupedModuleWidgets(
+            items,
+            (r) => _ResourceCard(
               resource: r,
               statusLabel: 'Mentor Reference',
               statusColor: const Color(0xFF7C3AED),
@@ -1266,10 +1494,59 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
               primaryActionIcon: Icons.remove_red_eye_rounded,
               onPrimaryAction: () => _preview(r),
             ),
-            const SizedBox(height: 12),
-          ],
+          ),
       ],
     );
+  }
+
+  List<Widget> _groupedModuleWidgets(
+    List<Resource> items,
+    Widget Function(Resource r) cardBuilder,
+  ) {
+    final grouped = <int, List<Resource>>{};
+    final titles = <int, String>{};
+    for (final r in items) {
+      final mid = r.moduleId ?? 0;
+      grouped.putIfAbsent(mid, () => []).add(r);
+      if ((titles[mid] ?? '').isEmpty) {
+        titles[mid] = r.moduleTitle.isNotEmpty
+            ? r.moduleTitle
+            : (mid > 0 ? 'Module #$mid' : 'General Resources');
+      }
+    }
+    return [
+      for (final entry in grouped.entries) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.folder_outlined,
+                  size: 16, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  titles[entry.key] ?? 'Module',
+                  style: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Text(
+                '${entry.value.length}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final r in entry.value) ...[
+          cardBuilder(r),
+          const SizedBox(height: 10),
+        ],
+      ],
+    ];
   }
 
   // =========================================================================
@@ -1277,156 +1554,14 @@ class _LearningAccessPageState extends ConsumerState<LearningAccessPage>
   // =========================================================================
 
   Widget _practicalTab(List<Assessment> assessments, bool isLoading) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Practical Competency Banner
-        _InfoCard(
-          icon: Icons.fact_check_rounded,
-          title: 'Clinical Practical Competency',
-          description:
-              'Conduct direct clinical competency assessments (OSCE / skill checklists) for ${widget.menteeName}. These verify practical readiness alongside theoretical post-exams.',
-        ),
-        const SizedBox(height: 16),
-
-        // Action Buttons Row
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Conduct Assessment',
-                icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => ConductAssessmentPage(
-                    menteeId: widget.menteeId,
-                    menteeName: widget.menteeName,
-                    facilityId: widget.facilityId,
-                    cycleId: _resolveCycleId(),
-                    thematicAreaId: _resolveThematicAreaId(),
-                  ),
-                )),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: AppButton(
-                label: 'All Records',
-                variant: AppButtonVariant.secondary,
-                icon: const Icon(Icons.history_rounded, size: 18),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => AssessmentsPage(
-                    menteeId: widget.menteeId,
-                    menteeName: widget.menteeName,
-                    facilityId: widget.facilityId,
-                    cycleId: _resolveCycleId(),
-                    thematicAreaId: _resolveThematicAreaId(),
-                  ),
-                )),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 20),
-
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'Assessment History (${assessments.length})',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-            if (assessments.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(
-                'Tap for scorecard',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 10),
-
-        if (isLoading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (assessments.isEmpty)
-          AppCard(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.assignment_turned_in_outlined,
-                  size: 44,
-                  color: AppColors.primary.withValues(alpha: 0.6),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'No practical assessments on file for ${widget.menteeName} yet.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Once the mentee finishes her training and post-exam, record her clinical performance and checklist sign-off here.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.add_task_rounded, size: 16),
-                  label: const Text('Start First Assessment'),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => ConductAssessmentPage(
-                      menteeId: widget.menteeId,
-                      menteeName: widget.menteeName,
-                      facilityId: widget.facilityId,
-                      cycleId: _resolveCycleId(),
-                      thematicAreaId: _resolveThematicAreaId(),
-                    ),
-                  )),
-                ),
-              ],
-            ),
-          )
-        else
-          for (final a in assessments) ...[
-            _AssessmentHistoryCard(
-              assessment: a,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => AssessmentDetailPage(assessment: a),
-              )),
-            ),
-            const SizedBox(height: 10),
-          ],
-      ],
+    return AssessmentsPage(
+      menteeId: widget.menteeId,
+      menteeName: widget.menteeName,
+      facilityId: widget.facilityId,
+      cycleId: _resolveCycleId(),
+      thematicAreaId: _resolveThematicAreaId(),
+      embedded: true,
+      showEmbeddedFab: true,
     );
   }
 }
@@ -2108,147 +2243,6 @@ class _ResourceCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _AssessmentHistoryCard extends StatelessWidget {
-  const _AssessmentHistoryCard({
-    required this.assessment,
-    required this.onTap,
-  });
-
-  final Assessment assessment;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isFinalized = assessment.status == 'finalized';
-    final score = assessment.aggregateScore;
-    final isPassed = score != null && score >= 80;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: AppCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: (isPassed ? AppColors.primary : const Color(0xFFD97706))
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    isPassed
-                        ? Icons.verified_rounded
-                        : Icons.pending_actions_rounded,
-                    color: isPassed ? AppColors.primary : const Color(0xFFD97706),
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        assessment.area.isNotEmpty
-                            ? assessment.area
-                            : 'Practical Competency Assessment',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Conducted on ${_fmtDate(assessment.createdAt)}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded,
-                    color: Color(0xFF9CA3AF), size: 20),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (score != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (isPassed
-                              ? AppColors.primary
-                              : const Color(0xFFD97706))
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Score: ${score.toStringAsFixed(0)}% (${isPassed ? 'Passed' : 'Needs Practice'})',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isPassed
-                            ? AppColors.primary
-                            : const Color(0xFFD97706),
-                      ),
-                    ),
-                  ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: isFinalized
-                        ? AppColors.primary.withValues(alpha: 0.1)
-                        : const Color(0xFFF3F4F6),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    isFinalized ? 'Finalized Sign-Off' : 'In Review',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isFinalized
-                          ? AppColors.primary
-                          : const Color(0xFF4B5563),
-                    ),
-                  ),
-                ),
-                Text(
-                  '${assessment.checklistItems.length} checklist items',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
